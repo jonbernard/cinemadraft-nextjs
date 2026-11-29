@@ -589,27 +589,27 @@ describe('SeasonSetup, rounding out the groups', () => {
 
 describe('SeasonSetup, people from earlier seasons (D131)', () => {
   const RETURNING = [
-    { fromDraftId: 11, name: 'Mina Park', kind: 'member' as const, lastYear: 2026 },
-    { fromDraftId: 12, name: 'Aunt Jo', kind: 'unregistered' as const, lastYear: 2025 },
-    { fromDraftId: 13, name: 'Neo', kind: 'character' as const, lastYear: 2026 },
+    { fromDraftId: 11, name: 'Mina Park', lastYear: 2026 },
+    { fromDraftId: 12, name: 'Ravi Shah', lastYear: 2025 },
+    { fromDraftId: 13, name: 'Tess Ono', lastYear: 2026 },
   ];
   const list = () => screen.getByRole('list', { name: 'From earlier seasons' });
 
-  it('lists each person with what they are and when they last played', () => {
+  it('lists each person with when they last played', () => {
     setup({ returning: RETURNING });
 
     const rows = within(list()).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent?.replace('Add', '').trim())).toEqual([
       'Mina Park · last in 2026',
-      'Aunt Jo · not registered yet · last in 2025',
-      'Neo · character · last in 2026',
+      'Ravi Shah · last in 2025',
+      'Tess Ono · last in 2026',
     ]);
   });
 
   it('seats one person per tap, and their row leaves the list', async () => {
     const user = setup({ returning: RETURNING });
 
-    await user.click(screen.getByRole('button', { name: 'Add Aunt Jo' }));
+    await user.click(screen.getByRole('button', { name: 'Add Ravi Shah' }));
 
     expect(seatReturning).toHaveBeenCalledExactlyOnceWith({
       leagueId: 7,
@@ -617,10 +617,10 @@ describe('SeasonSetup, people from earlier seasons (D131)', () => {
       fromDraftId: 12,
     });
     await waitFor(() =>
-      expect(within(list()).queryByText(/Aunt Jo/)).not.toBeInTheDocument(),
+      expect(within(list()).queryByText(/Ravi Shah/)).not.toBeInTheDocument(),
     );
     expect(within(list()).getAllByRole('listitem')).toHaveLength(2);
-    expect(await screen.findByText('Aunt Jo seated')).toBeInTheDocument();
+    expect(await screen.findByText('Ravi Shah seated')).toBeInTheDocument();
   });
 
   it('keeps the row and says why when the seat is refused', async () => {

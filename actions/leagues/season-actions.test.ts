@@ -736,25 +736,20 @@ describe('re-seating people from earlier seasons (D131)', () => {
   const nextSeason = async () =>
     (await seatsOf(fixture.league.id)).filter((seat) => seat.year === YEAR + 1);
 
-  it('lists everyone from earlier seasons once, members first, with what they are', async () => {
+  it('lists the members from earlier seasons, and no placeholders (D140)', async () => {
     const from = await openedWithEveryone();
 
     const people = await getReturningPeople(fixture.league.id, YEAR + 1);
 
-    expect(people.map(({ kind, lastYear }) => ({ kind, lastYear }))).toEqual([
-      { kind: 'member', lastYear: YEAR },
-      { kind: 'member', lastYear: YEAR },
-      { kind: 'unregistered', lastYear: YEAR },
-      { kind: 'character', lastYear: YEAR },
-    ]);
-    expect(people.slice(2)).toEqual([
-      { fromDraftId: from.auntJo, name: 'Aunt Jo', kind: 'unregistered', lastYear: YEAR },
-      { fromDraftId: from.neo, name: 'Neo', kind: 'character', lastYear: YEAR },
-    ]);
-    expect(people.map((person) => person.fromDraftId)).toContain(from.member);
+    expect(people).toHaveLength(2);
+    expect(people.every((person) => person.lastYear === YEAR)).toBe(true);
+    const ids = people.map((person) => person.fromDraftId);
+    expect(ids).toContain(from.member);
+    expect(ids).not.toContain(from.auntJo);
+    expect(ids).not.toContain(from.neo);
   });
 
-  it('takes each person from their newest seat, and lists them once', async () => {
+  it('takes each member from their newest seat, and lists them once', async () => {
     // The member also played the season before, in an older seat.
     const older = await db.draft.create({
       data: { leagueId: fixture.league.id, year: YEAR - 1, userId: fixture.member?.id },
@@ -762,34 +757,31 @@ describe('re-seating people from earlier seasons (D131)', () => {
     });
     const from = await openedWithEveryone();
 
-    const members = (await getReturningPeople(fixture.league.id, YEAR + 1)).filter(
-      (person) => person.kind === 'member',
+    const ids = (await getReturningPeople(fixture.league.id, YEAR + 1)).map(
+      (person) => person.fromDraftId,
     );
 
-    expect(members).toHaveLength(2);
-    expect(members.map((person) => person.fromDraftId)).toContain(from.member);
-    expect(members.map((person) => person.fromDraftId)).not.toContain(older.id);
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain(from.member);
+    expect(ids).not.toContain(older.id);
   });
 
   it('lists only earlier seasons, never a later one', async () => {
-    await db.draft.create({
-      data: {
-        leagueId: fixture.league.id,
-        year: YEAR + 2,
-        dummy: true,
-        dummyName: 'Later',
-      },
+    const later = await db.draft.create({
+      data: { leagueId: fixture.league.id, year: YEAR + 2, userId: fixture.member?.id },
+      select: { id: true },
     });
-    await openedWithEveryone();
+    const from = await openedWithEveryone();
 
-    const names = (await getReturningPeople(fixture.league.id, YEAR + 1)).map(
-      (person) => person.name,
+    const ids = (await getReturningPeople(fixture.league.id, YEAR + 1)).map(
+      (person) => person.fromDraftId,
     );
 
-    expect(names).not.toContain('Later');
+    expect(ids).toContain(from.member);
+    expect(ids).not.toContain(later.id);
   });
 
-  it('seats a member as themselves, and a character as a character', async () => {
+  it('seats a member as themselves', async () => {
     const from = await openedWithEveryone();
 
     const seated = await seatReturning({
@@ -797,22 +789,32 @@ describe('re-seating people from earlier seasons (D131)', () => {
       year: YEAR + 1,
       fromDraftId: from.member,
     });
-    await seatReturning({
-      leagueId: fixture.league.id,
-      year: YEAR + 1,
-      fromDraftId: from.neo,
-    });
 
     expect(seated.ok).toBe(true);
     const rows = await db.draft.findMany({
       where: { leagueId: fixture.league.id, year: YEAR + 1 },
       select: { userId: true, dummy: true, dummyName: true },
-      orderBy: { id: 'asc' },
     });
-    expect(rows).toEqual([
-      { userId: fixture.member?.id, dummy: false, dummyName: null },
-      { userId: null, dummy: true, dummyName: 'Neo' },
-    ]);
+    expect(rows).toEqual([{ userId: fixture.member?.id, dummy: false, dummyName: null }]);
+  });
+
+  it('refuses a placeholder seat: "Add a character" is the only way to add one (D140)', async () => {
+    const from = await openedWithEveryone();
+
+    const character = await seatReturning({
+      leagueId: fixture.league.id,
+      year: YEAR + 1,
+      fromDraftId: from.neo,
+    });
+    const unregistered = await seatReturning({
+      leagueId: fixture.league.id,
+      year: YEAR + 1,
+      fromDraftId: from.auntJo,
+    });
+
+    expect(character.ok).toBe(false);
+    expect(unregistered.ok).toBe(false);
+    expect(await nextSeason()).toHaveLength(0);
   });
 
   it('refuses the same person twice, and the count does not move', async () => {
@@ -844,8 +846,10 @@ describe('re-seating people from earlier seasons (D131)', () => {
       },
       select: { id: true },
     });
+    // A member's seat, so the refusal is about the league and not D140's
+    // placeholder rule.
     const foreign = await db.draft.create({
-      data: { leagueId: elsewhere.id, year: YEAR, dummy: true, dummyName: 'Stranger' },
+      data: { leagueId: elsewhere.id, year: YEAR, userId: fixture.member?.id },
       select: { id: true },
     });
 
@@ -864,7 +868,7 @@ describe('re-seating people from earlier seasons (D131)', () => {
     const seated = await seatReturning({
       leagueId: fixture.league.id,
       year: YEAR + 1,
-      fromDraftId: from.auntJo,
+      fromDraftId: from.member,
     });
     const own = seated.ok ? seated.data.draftId : 0;
 
@@ -919,7 +923,7 @@ describe('re-seating people from earlier seasons (D131)', () => {
 
     const people = await getReturningPeople(fixture.league.id, YEAR + 1);
 
-    expect(people).toHaveLength(3);
+    expect(people).toHaveLength(1);
     expect(people.map((person) => person.fromDraftId)).not.toContain(from.member);
   });
 });

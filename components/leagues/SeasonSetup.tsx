@@ -459,11 +459,6 @@ function ReturningPeople({
           >
             <span className="text-text-primary min-w-40 flex-1 text-sm">
               {person.name}
-              {person.kind === 'member' ? null : (
-                <span className="text-text-dim">
-                  {person.kind === 'character' ? ' · character' : ' · not registered yet'}
-                </span>
-              )}
               <span className="text-text-dim"> · last in {person.lastYear}</span>
             </span>
             <Button
