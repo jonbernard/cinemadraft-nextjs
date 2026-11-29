@@ -169,25 +169,28 @@ test.describe('opening the next season', () => {
       await notice(outsider.page);
       await expect(outsider.page.getByRole('button', { name: /Open/ })).toHaveCount(0);
 
-      // Setup opens on nobody, with everyone from before one tap away (P16.T6).
+      // Setup opens on nobody, with every member from before one tap away
+      // (P16.T6). The previous season's placeholder, Neo, is not offered (D140).
       const playing = page.locator('section', {
         has: page.getByRole('heading', { name: 'Who is playing' }),
       });
       await expect(playing.getByRole('listitem')).toHaveCount(0);
       const earlier = page.getByRole('list', { name: 'From earlier seasons' });
-      await expect(earlier.getByRole('listitem')).toHaveCount(3);
+      await expect(earlier.getByRole('listitem')).toHaveCount(2);
+      await expect(earlier.getByText('Neo')).toHaveCount(0);
       const memberName = `${member.firstName} ${member.lastName}`;
       await earlier.getByRole('button', { name: `Add ${memberName}` }).click();
       await expect(earlier.getByText(memberName)).toHaveCount(0);
-      await earlier.getByRole('button', { name: 'Add Neo' }).click();
-      await expect(earlier.getByText('Neo')).toHaveCount(0);
+
+      // A placeholder comes from "Add a character", fresh each season.
+      await page.getByRole('button', { name: 'Add a character' }).click();
 
       const memberRow = playing.getByRole('listitem').filter({ hasText: memberName });
       await expect(memberRow).toBeVisible();
       await expect(memberRow).not.toContainText('not registered');
       await expect(
-        playing.getByRole('listitem').filter({ hasText: 'Neo' }),
-      ).toContainText('character');
+        playing.getByRole('listitem').filter({ hasText: 'character' }),
+      ).toHaveCount(1);
       expect(await seatCount(leagueId, year)).toBe(2);
       await noSidewaysScroll(page);
       await page.setViewportSize({ width: 1440, height: 900 });

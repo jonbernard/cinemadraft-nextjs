@@ -1,5 +1,4 @@
 import { NotFoundError } from '@/lib/errors';
-import { isCharacter } from '@/lib/leagues/characters';
 import { seasonStatus } from '@/lib/leagues/season';
 import { type Draft, draftRepository } from '@/lib/repositories/drafts';
 import { leagueRepository } from '@/lib/repositories/leagues';
@@ -102,33 +101,21 @@ function seatName(seat: Draft, user: User | undefined): string {
   return parts.length > 0 ? parts.join(' ') : (user?.email.split('@')[0] ?? 'Unknown');
 }
 
-/**
- * The same person across seasons: a member by their account, everyone else by
- * the name the owner typed. Null for a seat with neither, which no one can
- * re-seat.
- */
-export function personKey(seat: Pick<Draft, 'userId' | 'dummyName'>): string | null {
-  if (seat.userId != null) return `user:${seat.userId}`;
-  return seat.dummyName == null ? null : `name:${seat.dummyName}`;
-}
-
 export type ReturningPerson = {
   /** Their newest seat before the season being set up: what `seatReturning` copies. */
   fromDraftId: number;
   name: string;
-  kind: 'member' | 'unregistered' | 'character';
   lastYear: number;
 };
 
-const KIND_ORDER = { member: 0, unregistered: 1, character: 2 } as const;
-
 /**
- * Everyone who played this league before `year` and is not seated in it yet,
- * once each, from their newest seat (D131).
+ * Every member who played this league before `year` and is not seated in it
+ * yet, once each, from their newest seat (D131), by name.
  *
  * Nobody carries forward when a season opens; this is the list the owner
- * re-seats from, one tap per person. Members first, then people who have not
- * registered, then characters (D121), each by name.
+ * re-seats from, one tap per person. 🔴 **Members only (D140).** A placeholder
+ * seat belongs to its season: "Add a character" is the only way to add one, so
+ * a dummy from an earlier season is never offered here.
  */
 export async function getReturningPeople(
   leagueId: number,
@@ -137,43 +124,27 @@ export async function getReturningPeople(
   const seats = await draftRepository.findByLeagueId(leagueId);
 
   const seated = new Set(
-    seats.filter((seat) => seat.year === year).map((seat) => personKey(seat)),
+    seats.filter((seat) => seat.year === year).map((seat) => seat.userId),
   );
-  const newest = new Map<string, Draft>();
+  const newest = new Map<number, Draft>();
   for (const seat of seats) {
-    const key = personKey(seat);
-    if (key == null || seat.year == null || seat.year >= year || seated.has(key))
+    const userId = seat.userId;
+    if (userId == null || seat.year == null || seat.year >= year || seated.has(userId))
       continue;
-    const known = newest.get(key);
-    if (known == null || (known.year ?? 0) < seat.year) newest.set(key, seat);
+    const known = newest.get(userId);
+    if (known == null || (known.year ?? 0) < seat.year) newest.set(userId, seat);
   }
 
-  const users = await userRepository.findManyByIds([
-    ...new Set(
-      [...newest.values()].flatMap((seat) => (seat.userId == null ? [] : [seat.userId])),
-    ),
-  ]);
+  const users = await userRepository.findManyByIds([...newest.keys()]);
   const userById = new Map(users.map((user) => [user.id, user]));
 
-  return [...newest.values()]
-    .map((seat): ReturningPerson => {
-      const name = seatName(
-        seat,
-        seat.userId == null ? undefined : userById.get(seat.userId),
-      );
-      return {
+  return [...newest.entries()]
+    .map(
+      ([userId, seat]): ReturningPerson => ({
         fromDraftId: seat.id,
-        name,
-        kind:
-          seat.userId != null
-            ? 'member'
-            : isCharacter(name)
-              ? 'character'
-              : 'unregistered',
+        name: seatName(seat, userById.get(userId)),
         lastYear: seat.year as number,
-      };
-    })
-    .sort(
-      (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name),
-    );
+      }),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
