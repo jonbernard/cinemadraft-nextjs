@@ -165,6 +165,10 @@ export const PUBLIC_ROUTES = [
   // reads nothing and writes nothing — it only asks four pages to re-render.
   // See app/api/revalidate/route.ts.
   '/api/revalidate',
+  // 🔴 Public because a signed-out visitor asks it too, and gets the signed-out
+  // body: the shell calls it to learn who is signed in. It resolves the
+  // session itself and answers `private, no-store`. See app/api/me/route.ts.
+  '/api/me',
   // 🔴 League pages, deliberately (D44/D45). The source app never guarded
   // them, and the link people paste into a group chat has to open for whoever
   // taps it. Signing in only marks the viewer's own seat.

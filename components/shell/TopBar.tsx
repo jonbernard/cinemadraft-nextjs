@@ -53,10 +53,13 @@ import { AccountControl } from './AccountControl';
  */
 export function TopBar({
   isSignedIn,
+  isLoading = false,
   onSearch,
   searchId,
 }: {
   isSignedIn: boolean;
+  /** The viewer is still being resolved: the account slot keeps its size and shows nothing. */
+  isLoading?: boolean;
   onSearch: () => void;
   searchId: string;
 }) {
@@ -87,7 +90,7 @@ export function TopBar({
           <SearchIcon />
           <span className="sr-only">Search</span>
         </button>
-        <AccountControl isSignedIn={isSignedIn} compact />
+        <AccountControl isSignedIn={isSignedIn} isLoading={isLoading} compact />
       </div>
     </div>
   );

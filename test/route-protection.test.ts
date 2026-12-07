@@ -55,6 +55,7 @@ describe('route protection', () => {
       '/auth/register/[[...register]]',
       '/api/webhooks/clerk',
       '/api/revalidate',
+      '/api/me',
       '/leagues/[id]',
       '/leagues/[id]/[year]',
       '/leagues/[id]/[year]/group/[group]',

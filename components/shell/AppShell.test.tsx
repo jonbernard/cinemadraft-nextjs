@@ -9,6 +9,15 @@ vi.mock('@clerk/nextjs', () => ({
   UserButton: () => <button type="button">Account</button>,
 }));
 
+const viewer = vi.hoisted(() => ({
+  status: 'signed-out' as 'signed-out' | 'loading' | 'signed-in',
+  isAdmin: false,
+  notifications: [] as unknown[],
+  unreadCount: 0,
+  refresh: async () => {},
+}));
+vi.mock('@/components/shell/useViewer', () => ({ useViewer: () => viewer }));
+
 import { AppShell } from '@/components/shell/AppShell';
 import { NAV_LINKS } from '@/lib/nav/links';
 
@@ -49,13 +58,16 @@ async function openMore() {
 // inherit it from whichever .env.local the machine running them happens to
 // have. Without this the suite would behave differently on CI, where no Clerk
 // key exists, than on a developer's laptop, where one does.
-beforeEach(() => vi.stubEnv('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'pk_test_shell'));
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'pk_test_shell');
+  viewer.status = 'signed-out';
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe('AppShell', () => {
   it('renders the children inside the content panel', () => {
     render(
-      <AppShell isSignedIn={false}>
+      <AppShell>
         <p>Board</p>
       </AppShell>,
     );
@@ -63,7 +75,7 @@ describe('AppShell', () => {
   });
 
   it('renders exactly one main landmark', () => {
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
     expect(screen.getAllByRole('main')).toHaveLength(1);
   });
 
@@ -71,7 +83,7 @@ describe('AppShell', () => {
   // Two elements with the same accessible name would make the landmark list
   // ambiguous for a screen reader, so they are named apart.
   it('names its two navigations distinctly', () => {
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Primary, mobile' }),
@@ -81,7 +93,7 @@ describe('AppShell', () => {
   it('links only to pages that exist', () => {
     // A nav entry pointing at a 404 is worse than a missing one.
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
 
     const labels = within(rail())
       .getAllByRole('link')
@@ -93,7 +105,7 @@ describe('AppShell', () => {
 
   it('the More trigger reports whether the sheet is open', async () => {
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
     const trigger = screen.getByRole('button', { name: 'More' });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -108,12 +120,12 @@ describe('AppShell', () => {
     // onClick-to-close — closing is driven by the pathname changing
     // underneath it, ported verbatim from AppNav's useEffect.
     usePathname.mockReturnValue('/');
-    const { rerender } = render(<AppShell isSignedIn={false}>content</AppShell>);
+    const { rerender } = render(<AppShell>content</AppShell>);
     await openMore();
     expect(sheet()).toHaveAttribute('open');
 
     usePathname.mockReturnValue('/leagues');
-    rerender(<AppShell isSignedIn={false}>content</AppShell>);
+    rerender(<AppShell>content</AppShell>);
 
     expect(sheet()).not.toHaveAttribute('open');
   });
@@ -126,25 +138,26 @@ describe('AppShell', () => {
     // `close()` at mount is the property that closes it.
     const close = vi.spyOn(HTMLDialogElement.prototype, 'close');
     usePathname.mockReturnValue('/');
-    const { rerender } = render(<AppShell isSignedIn={false}>content</AppShell>);
+    const { rerender } = render(<AppShell>content</AppShell>);
     expect(close).not.toHaveBeenCalled();
 
     usePathname.mockReturnValue('/leagues');
-    rerender(<AppShell isSignedIn={false}>content</AppShell>);
+    rerender(<AppShell>content</AppShell>);
     expect(close).toHaveBeenCalled();
     close.mockRestore();
   });
 
   it('the phone sheet is a native dialog, so Escape and focus are the platform’s job', () => {
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
 
     expect(sheet().tagName).toBe('DIALOG');
   });
 
   it('marks the current page for assistive technology, not by colour alone', () => {
     usePathname.mockReturnValue('/leagues/1');
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     const current = within(rail())
       .getAllByRole('link')
@@ -157,7 +170,8 @@ describe('AppShell', () => {
   it('treats Home as current only on the dashboard itself', () => {
     // `startsWith` would make "/" match every page in the app.
     usePathname.mockReturnValue('/leagues');
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     const current = within(rail())
       .getAllByRole('link')
@@ -171,7 +185,8 @@ describe('AppShell', () => {
     // jsdom computes no layout — the point is that the rule is present and
     // cannot be dropped silently.
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     for (const link of within(rail()).getAllByRole('link')) {
       if (link.textContent?.trim() === 'Cinemadraft') continue;
@@ -186,7 +201,8 @@ describe('AppShell', () => {
     // Icon-only navigation harms discoverability, and most members open this
     // app once a year.
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     for (const link of within(rail()).getAllByRole('link')) {
       if (link.textContent?.trim() === 'Cinemadraft') continue;
@@ -201,7 +217,7 @@ describe('AppShell', () => {
     // `/browse` is ordered by date and cannot answer "where is *Sinners*",
     // which is the one question the icon promises (P15.T3).
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
 
     const trigger = screen.getAllByRole('button', { name: 'Search' })[0];
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
@@ -211,10 +227,22 @@ describe('AppShell', () => {
 
   it('shows the account menu when signed in', () => {
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     expect(screen.getAllByRole('button', { name: 'Account' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull();
+  });
+
+  it('while the viewer is loading, shows neither a way in nor an account menu', () => {
+    viewer.status = 'loading';
+    render(<AppShell>content</AppShell>);
+
+    expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+    // Both slots (strip and top bar) keep their box, so nothing shifts.
+    expect(screen.getAllByTestId('account-loading')).toHaveLength(2);
   });
 
   it('offers a plain log-out control when Clerk is not configured', () => {
@@ -222,7 +250,8 @@ describe('AppShell', () => {
     // `<ClerkProvider>`, and under the test session there is none to mount.
     vi.stubEnv('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', '');
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     expect(screen.getAllByRole('button', { name: 'Log out' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
@@ -232,7 +261,7 @@ describe('AppShell', () => {
     // The dashboard and league boards are public (D44) — a visitor on a
     // shared link must be able to move around, not be stranded on one page.
     usePathname.mockReturnValue('/');
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
 
     expect(screen.getAllByRole('link', { name: 'Log in' }).length).toBeGreaterThan(0);
     expect(within(rail()).getAllByRole('link').length).toBeGreaterThan(1);
@@ -244,7 +273,7 @@ describe('AppShell', () => {
     // target. If this goes red in someone else's task, that is this test
     // working.
     const { container } = render(
-      <AppShell isSignedIn={false}>
+      <AppShell>
         <p>Board</p>
       </AppShell>,
     );
@@ -270,7 +299,7 @@ describe('AppShell', () => {
   // the assertion, not the count on its own.
   it('carries exactly one wordmark at any width', () => {
     usePathname.mockReturnValue('/');
-    const { container } = render(<AppShell isSignedIn={false}>content</AppShell>);
+    const { container } = render(<AppShell>content</AppShell>);
 
     const homeLinks = screen.getAllByRole('link', { name: 'Cinemadraft, home' });
     expect(homeLinks).toHaveLength(2);
@@ -285,7 +314,8 @@ describe('AppShell', () => {
   it('names the create action the same as every other place it appears', () => {
     // "Create league" in the strip and "Start a league" on /leagues are the
     // same action, ~700px apart at 1440px. One label (P17.T32).
-    render(<AppShell isSignedIn>content</AppShell>);
+    viewer.status = 'signed-in';
+    render(<AppShell>content</AppShell>);
 
     expect(screen.getByRole('link', { name: 'Start a league' })).toHaveAttribute(
       'href',
@@ -300,7 +330,7 @@ describe('AppShell', () => {
     // could not say what they had been trying to do. The label stays the same
     // because the act is the same: registering is the first step of starting
     // a league.
-    render(<AppShell isSignedIn={false}>content</AppShell>);
+    render(<AppShell>content</AppShell>);
 
     expect(screen.getByRole('link', { name: 'Start a league' })).toHaveAttribute(
       'href',

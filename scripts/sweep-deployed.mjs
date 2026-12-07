@@ -128,6 +128,9 @@ const EXPECT = {
   '/robots.txt': { h1: false, why: 'plain text' },
   '/sitemap.xml': { h1: false, why: 'XML' },
 
+  // JSON, not a page: the shell's signed-in state, answered signed out here.
+  '/api/me': { h1: false, why: 'JSON: who is signed in, for the shell' },
+
   // POST-only handlers. A GET is answered 405 by Next because the file exports
   // no GET — which is the endpoint being reachable and refusing, correctly.
   '/api/revalidate': {

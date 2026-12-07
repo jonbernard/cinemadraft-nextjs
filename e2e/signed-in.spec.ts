@@ -203,6 +203,39 @@ async function cleanupLeagues() {
  */
 
 test.describe('signed-in surfaces', () => {
+  for (const [name, viewport] of [
+    ['desktop', { width: 1280, height: 800 }],
+    ['mobile', { width: 390, height: 844 }],
+  ] as const) {
+    test(`a member's shell never shows "Log in" while it learns who they are (${name})`, async ({
+      page,
+    }) => {
+      await signInAs(page, { email: `${TAG}-shell-${name}@example.test` });
+      await page.setViewportSize(viewport);
+      // 🔴 Polled from before the first paint, not asserted at the end: the
+      // defect is a flash, and a check after `networkidle` cannot see one.
+      await page.addInitScript(() => {
+        const w = window as unknown as { sawLogIn: boolean };
+        w.sawLogIn = false;
+        const look = () => {
+          for (const link of document.querySelectorAll('a[href="/auth/login"]')) {
+            if ((link as HTMLElement).offsetParent !== null) w.sawLogIn = true;
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+
+      await page.goto('/how-it-works');
+      await page.waitForLoadState('networkidle');
+
+      await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+      expect(
+        await page.evaluate(() => (window as unknown as { sawLogIn: boolean }).sawLogIn),
+      ).toBe(false);
+    });
+  }
+
   test('the season cannot be changed without confirming', async ({ page }) => {
     // 🔴 This test never accepts a confirmation, so it never writes the flag.
     // The scratch account is promoted to admin rather than skipping — a

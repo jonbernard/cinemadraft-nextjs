@@ -13,6 +13,7 @@ import { NotificationBell, type NotificationItem } from './NotificationBell';
 import { SearchOverlay } from './SearchOverlay';
 import { TabBar } from './TabBar';
 import { SearchIcon, TopBar } from './TopBar';
+import { useViewer } from './useViewer';
 
 /**
  * The application shell (D67, D75): a floating rail plus a content panel on
@@ -49,19 +50,10 @@ import { SearchIcon, TopBar } from './TopBar';
  * once (CSS decides which is visible), and identical names would make the
  * landmark list ambiguous for a screen reader.
  */
-export function AppShell({
-  isSignedIn,
-  isAdmin = false,
-  notifications = [],
-  unreadCount = 0,
-  children,
-}: {
-  isSignedIn: boolean;
-  isAdmin?: boolean;
-  notifications?: NotificationItem[];
-  unreadCount?: number;
-  children: ReactNode;
-}) {
+export function AppShell({ children }: { children: ReactNode }) {
+  const { status, isAdmin, notifications, unreadCount } = useViewer();
+  const isSignedIn = status === 'signed-in';
+  const isLoading = status === 'loading';
   const pathname = usePathname();
   // `useId` rather than a literal: a hard-coded id is a collision waiting for
   // the second instance of a component, and `aria-controls` has to point at
@@ -164,9 +156,15 @@ export function AppShell({
             first focusable element by DOM order. Above the strip, because the
             two never render at once — the strip is `xl`-only and this is
             `xl:hidden` — and this is the row a phone sees first. */}
-        <TopBar isSignedIn={isSignedIn} onSearch={openSearch} searchId={searchId} />
+        <TopBar
+          isSignedIn={isSignedIn}
+          isLoading={isLoading}
+          onSearch={openSearch}
+          searchId={searchId}
+        />
         <Strip
           isSignedIn={isSignedIn}
+          isLoading={isLoading}
           isAdmin={isAdmin}
           notifications={notifications}
           unreadCount={unreadCount}
@@ -230,6 +228,7 @@ export function AppShell({
  */
 function Strip({
   isSignedIn,
+  isLoading,
   isAdmin,
   notifications,
   unreadCount,
@@ -237,6 +236,7 @@ function Strip({
   searchId,
 }: {
   isSignedIn: boolean;
+  isLoading: boolean;
   isAdmin: boolean;
   notifications: NotificationItem[];
   unreadCount: number;
@@ -301,7 +301,7 @@ function Strip({
           </Link>
         ) : null}
         <ThemeToggle />
-        <AccountControl isSignedIn={isSignedIn} />
+        <AccountControl isSignedIn={isSignedIn} isLoading={isLoading} />
       </div>
     </div>
   );

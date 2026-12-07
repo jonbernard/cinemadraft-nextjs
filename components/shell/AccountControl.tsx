@@ -24,9 +24,16 @@ import { compactUserButtonAppearance } from '@/theme/clerk';
  */
 export function AccountControl({
   isSignedIn,
+  isLoading = false,
   compact = false,
 }: {
   isSignedIn: boolean;
+  /**
+   * The viewer is not known yet (`useViewer`). Renders an empty box of the
+   * control's own size: neither "Log in" nor an avatar, and no layout shift
+   * when the answer lands.
+   */
+  isLoading?: boolean;
   /**
    * A 44px icon square instead of the strip's bordered button.
    *
@@ -42,6 +49,16 @@ export function AccountControl({
     : 'border-border-rule flex min-h-11 items-center border px-4 text-sm';
   const skin =
     'text-text-primary hover:bg-bg-surface focus-visible:outline-accent-fill focus-visible:outline-2';
+
+  if (isLoading) {
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="account-loading"
+        className={cn(box, compact ? '' : 'min-w-18', 'invisible')}
+      />
+    );
+  }
 
   if (!isSignedIn) {
     return (

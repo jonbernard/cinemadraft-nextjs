@@ -5,8 +5,9 @@ import { AppShell } from './AppShell';
 /**
  * 🔴 No signed-in story: `UserButton` throws outside a `<ClerkProvider>`, and
  * Storybook's preview has none — the same reason `MoreSheet`'s own stories
- * (and, before it, `AppNav`) carry no signed-in variant. `isSignedIn` is
- * exercised in `AppShell.test.tsx`, where `@clerk/nextjs` is mocked.
+ * (and, before it, `AppNav`) carry no signed-in variant. The signed-in shell is
+ * exercised in `AppShell.test.tsx`, where `@clerk/nextjs` and `useViewer` are mocked. In a story
+ * there is no session cookie, so `useViewer` resolves to signed out by itself.
  *
  * `usePathname()` lives inside `AppShell` itself (one router read for the
  * whole shell, per Task 16), so these stories set it through
@@ -18,7 +19,6 @@ const meta = {
   title: 'Existing/AppShell',
   component: AppShell,
   args: {
-    isSignedIn: false,
     children: <p>Page content goes here.</p>,
   },
   parameters: {
