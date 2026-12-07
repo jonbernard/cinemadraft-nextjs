@@ -88,6 +88,7 @@ export function FilmPointsPanel({
                 className="border-border-rule border-b last:border-b-0"
               >
                 <Link
+                  prefetch={false}
                   href={`/award-shows/${event.abbreviation}?year=${season.year}`}
                   className="focus-visible:outline-accent-fill hover:bg-bg-surface flex min-h-11 items-center justify-between gap-4 px-2 text-sm focus-visible:outline-2"
                 >
