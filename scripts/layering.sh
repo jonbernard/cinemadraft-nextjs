@@ -218,4 +218,13 @@ check "league URLs are spelled by leagueHref" \
      ':!lib/utils/league-href.ts' ':!*.test.ts' ':!*.test.tsx' 2>/dev/null \
      | grep -v 'revalidatePath(' || true)"
 
+# Every transaction goes through `writeTransaction` (lib/db.ts), which purges
+# the public caches *after* COMMIT. The db hook purges per operation, i.e.
+# before COMMIT, so a raw `db.$transaction(` leaves a gap in which a public
+# read can cache the pre-transaction page on the CDN until the next write.
+# Mirrored in .github/workflows/ci.yml.
+check "no raw db.\$transaction outside lib/db.ts" \
+  "$(git grep -nF 'db.$transaction(' -- app lib actions ':!lib/db.ts' ':!*.test.ts' ':!*.test.tsx' \
+     2>/dev/null || true)"
+
 exit $fail

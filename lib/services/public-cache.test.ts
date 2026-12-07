@@ -10,13 +10,13 @@ import {
 } from 'vitest';
 
 // Real `getCache` stays; only the CDN purge is recorded.
-const invalidateByTag = vi.hoisted(() => vi.fn(async () => {}));
+const dangerouslyDeleteByTag = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@vercel/functions', async (importActual) => ({
   ...(await importActual<typeof import('@vercel/functions')>()),
-  invalidateByTag,
+  dangerouslyDeleteByTag,
 }));
 
-import { db } from '@/lib/db';
+import { db, writeTransaction } from '@/lib/db';
 import { clearCacheForTests } from '@/lib/external/cache';
 import { countQueries } from '@/test/query-count';
 import { getDashboard } from './dashboard';
@@ -59,7 +59,7 @@ async function signedOutHome() {
 }
 
 beforeEach(() => {
-  invalidateByTag.mockClear();
+  dangerouslyDeleteByTag.mockClear();
   vi.stubEnv('VERCEL', '1');
   clearCacheForTests();
 });
@@ -84,7 +84,7 @@ describe('the public-read cache', () => {
 
     const after = await countQueries(signedOutHome);
     expect(after.queries).toBeGreaterThan(0);
-    expect(invalidateByTag).toHaveBeenCalledWith('films');
+    expect(dangerouslyDeleteByTag).toHaveBeenCalledWith('films');
   });
 
   it('reads fresh after a raw write through db', async () => {
@@ -93,13 +93,13 @@ describe('the public-read cache', () => {
 
     const after = await countQueries(signedOutHome);
     expect(after.queries).toBeGreaterThan(0);
-    expect(invalidateByTag).toHaveBeenCalledWith('films');
+    expect(dangerouslyDeleteByTag).toHaveBeenCalledWith('films');
   });
 
   it('does not purge on a read', async () => {
     await signedOutHome();
     await db.event.findMany({ where: { id: -1 } });
-    expect(invalidateByTag).not.toHaveBeenCalled();
+    expect(dangerouslyDeleteByTag).not.toHaveBeenCalled();
 
     const after = await countQueries(signedOutHome);
     expect(after.queries).toBe(0);
@@ -110,5 +110,72 @@ describe('the public-read cache', () => {
     await getDashboard(1);
     const again = await countQueries(() => getDashboard(1));
     expect(again.queries).toBeGreaterThan(0);
+  });
+});
+
+describe('a failing CDN purge', () => {
+  // The write has committed; failing the member's action would not undo it.
+  it('is logged and never fails the write', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    dangerouslyDeleteByTag.mockRejectedValueOnce(new Error('cdn down'));
+    try {
+      await expect(
+        db.event.updateMany({ where: { id: -1 }, data: { name: 'never' } }),
+      ).resolves.toEqual({ count: 0 });
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('purge failed after Event.updateMany'),
+        expect.any(Error),
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('is logged and never fails a writeTransaction', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    dangerouslyDeleteByTag.mockRejectedValue(new Error('cdn down'));
+    try {
+      await expect(
+        writeTransaction([
+          db.event.updateMany({ where: { id: -1 }, data: { name: 'x' } }),
+        ]),
+      ).resolves.toEqual([{ count: 0 }]);
+      expect(error).toHaveBeenCalled();
+    } finally {
+      dangerouslyDeleteByTag.mockReset();
+      dangerouslyDeleteByTag.mockImplementation(async () => {});
+      error.mockRestore();
+    }
+  });
+});
+
+describe('writeTransaction', () => {
+  // The hook purges per operation, before COMMIT. This purge is the one that
+  // runs after it, so it is the one that must be last.
+  it('purges after COMMIT, for an interactive callback', async () => {
+    let purgedBeforeCommit = 0;
+    const result = await writeTransaction(async (tx) => {
+      await tx.event.updateMany({ where: { id: -1 }, data: { name: 'x' } });
+      purgedBeforeCommit = dangerouslyDeleteByTag.mock.calls.length;
+      return 'done';
+    });
+    expect(result).toBe('done');
+    expect(dangerouslyDeleteByTag.mock.calls.length).toBeGreaterThan(purgedBeforeCommit);
+  });
+
+  it('purges after a batch array and returns its results', async () => {
+    const result = await writeTransaction([
+      db.event.updateMany({ where: { id: -1 }, data: { name: 'x' } }),
+    ]);
+    expect(result).toEqual([{ count: 0 }]);
+    expect(dangerouslyDeleteByTag).toHaveBeenCalledWith('films');
+  });
+
+  it('purges once more than the operations inside it did', async () => {
+    await writeTransaction([
+      db.event.updateMany({ where: { id: -1 }, data: { name: 'x' } }),
+    ]);
+    // one from the operation's hook, one after COMMIT
+    expect(dangerouslyDeleteByTag).toHaveBeenCalledTimes(2);
   });
 });

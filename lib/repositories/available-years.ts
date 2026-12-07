@@ -1,5 +1,5 @@
 import type { AvailableYearModel } from '@/generated/prisma/models';
-import { db } from '@/lib/db';
+import { db, writeTransaction } from '@/lib/db';
 import { ConflictError, NotFoundError } from '@/lib/errors';
 
 /**
@@ -102,7 +102,7 @@ export const availableYearRepository = {
    */
   async startNext(year: number): Promise<{ season: AvailableYear; started: boolean }> {
     try {
-      return await db.$transaction(async (tx) => {
+      return await writeTransaction(async (tx) => {
         const base =
           (await tx.availableYear.findFirst({
             where: { isActive: true },
@@ -168,7 +168,7 @@ export const availableYearRepository = {
    */
   async setActive(year: number): Promise<AvailableYear> {
     try {
-      return await db.$transaction(async (tx) => {
+      return await writeTransaction(async (tx) => {
         const target = await tx.availableYear.findFirst({
           where: { year },
           select: { id: true },

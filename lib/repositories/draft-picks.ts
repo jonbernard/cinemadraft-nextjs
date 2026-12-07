@@ -1,5 +1,5 @@
 import type { DraftPickModel } from '@/generated/prisma/models';
-import { db } from '@/lib/db';
+import { db, writeTransaction } from '@/lib/db';
 import { NotFoundError } from '@/lib/errors';
 
 /**
@@ -231,7 +231,7 @@ export const draftPickRepository = {
   async reorder(draftId: number, pickIds: readonly number[]): Promise<void> {
     if (pickIds.length === 0) return;
     const now = new Date();
-    await db.$transaction(
+    await writeTransaction(
       pickIds.map((id, index) =>
         db.draftPick.updateMany({
           where: { id, draftId },

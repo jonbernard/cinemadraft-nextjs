@@ -64,7 +64,14 @@ export async function POST(request: Request): Promise<Response> {
   // 🔴 The script writes through a Prisma client of its own, so `lib/db.ts`'s
   // purge never saw those writes. This is the only thing that tells the
   // public-read cache and the CDN's film pages that scores moved.
-  await purgePublicCaches();
+  try {
+    await purgePublicCaches();
+  } catch (error) {
+    // 🔴 Not swallowed: the caller is `award-import refresh`, which exits
+    // non-zero on a non-2xx. A 200 here would leave film pages stale for a day.
+    console.error('[revalidate] CDN purge failed', error);
+    return new Response('cdn purge failed', { status: 502 });
+  }
 
   return Response.json({ revalidated: paths });
 }
