@@ -241,6 +241,12 @@ describe('AppShell', () => {
     expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+    // 🔴 A protected route, never `/auth/register`: a member must not be sent to
+    // register while the shell is still finding out who they are.
+    expect(screen.getByRole('link', { name: 'Start a league' })).toHaveAttribute(
+      'href',
+      '/leagues/new',
+    );
     // Both slots (strip and top bar) keep their box, so nothing shifts.
     expect(screen.getAllByTestId('account-loading')).toHaveLength(2);
   });

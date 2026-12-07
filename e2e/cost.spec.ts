@@ -25,7 +25,7 @@ async function requestsAfterLoading(page: Page, path: string): Promise<string[]>
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   // A deliberate wait: there is no event for "a prefetch that never came". Spelled
-  // as an in-page timer because CI's grep reserves `waitForTimeout` for the
+  // as an in-page timer because CI's grep reserves the Playwright timeout call for the
   // journey pacing knob, which is demo pacing and not this.
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1500)));
 

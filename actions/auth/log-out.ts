@@ -2,7 +2,11 @@
 
 import { cookies } from 'next/headers';
 
-import { isTestAuthEnabled, TEST_SESSION_COOKIE } from '@/lib/test-auth';
+import {
+  isTestAuthEnabled,
+  TEST_HINT_COOKIE,
+  TEST_SESSION_COOKIE,
+} from '@/lib/test-auth';
 
 /**
  * Drop the test session (D82/D84).
@@ -17,10 +21,14 @@ import { isTestAuthEnabled, TEST_SESSION_COOKIE } from '@/lib/test-auth';
  * deployed environment `isTestAuthEnabled()` is false and the module it comes
  * from refuses to load on Vercel at all.
  *
- * No redirect: Next re-renders the current route after a Server Action, so the
- * shell comes back signed out where the reader already is.
+ * Also drops `__cinemadraft_test_hint`, the readable cookie `useViewer` looks
+ * at. No redirect: the caller (`AccountControl`) tells `useViewer` to re-read
+ * the hint when this resolves, and the shell goes signed out where the reader
+ * already is.
  */
 export async function logOutOfTestSession(): Promise<void> {
   if (!isTestAuthEnabled()) return;
-  (await cookies()).delete(TEST_SESSION_COOKIE);
+  const jar = await cookies();
+  jar.delete(TEST_SESSION_COOKIE);
+  jar.delete(TEST_HINT_COOKIE);
 }

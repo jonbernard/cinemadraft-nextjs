@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 
-import { signTestSession, TEST_SESSION_COOKIE } from '../../lib/test-auth';
-
-const TEST_HINT_COOKIE = '__cinemadraft_test_hint';
+import {
+  signTestSession,
+  TEST_HINT_COOKIE,
+  TEST_SESSION_COOKIE,
+} from '../../lib/test-auth';
 
 /**
  * Seed a user and put a signed test session in the browser's cookie jar.

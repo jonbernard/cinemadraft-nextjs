@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { hasSessionHint } from '@/lib/session-hint';
+import { hasSessionHint, SESSION_HINT_ATTRIBUTE } from '@/lib/session-hint';
 
 import type { NotificationItem } from './NotificationBell';
 
@@ -22,40 +23,86 @@ const SIGNED_OUT: Me = {
 
 const noSubscription = () => () => {};
 
+/** One attempt, then one retry; `null` means both failed. */
+async function fetchMe(): Promise<Me | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch('/api/me');
+      if (response.ok) return (await response.json()) as Me;
+    } catch {
+      // fall through to the retry
+    }
+  }
+  return null;
+}
+
 /**
  * Who is signed in, learned in the browser.
  *
  * The shell is part of cached pages, so the server cannot know. A browser with
  * no session cookie is signed out without a request; one with a hint asks
- * `/api/me` once. 🔴 The server snapshot is `null`, not `false`: the cached
- * HTML cannot know either, so it renders the account slot as loading rather
- * than as "Log in" for everyone, which a member would see flash.
+ * `/api/me`.
+ *
+ * The hint is re-read on every render, which includes every route change
+ * (`usePathname`) and `refresh()` (called when the log-out action resolves), so
+ * signing out or in without a hard reload is noticed. Reading a cookie string
+ * is free; a request happens only when there is a hint and no answer yet, so a
+ * signed-out page load, or a navigation where nothing changed, makes none. A
+ * failed request (retried once) leaves the shell signed out and is tried again
+ * on the next route change.
+ *
+ * The server snapshot is `false`: cached HTML is the signed-out shell, and
+ * `lib/session-hint.ts`' inline script hides its account controls before paint
+ * for a browser that has a session.
  */
 export function useViewer() {
+  const pathname = usePathname();
+  const [tick, setTick] = useState(0);
   const hint = useSyncExternalStore(
     noSubscription,
     () => hasSessionHint(document.cookie),
-    () => null,
+    () => false,
   );
   const [me, setMe] = useState<Me | null>(null);
+  const [failed, setFailed] = useState(false);
+  const inFlight = useRef(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch('/api/me');
-      setMe(response.ok ? ((await response.json()) as Me) : SIGNED_OUT);
-    } catch {
-      setMe(SIGNED_OUT);
-    }
-  }, []);
-
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `pathname` and `tick` are triggers, not inputs; each re-runs the check below.
   useEffect(() => {
-    if (hint) void refresh();
-  }, [hint, refresh]);
+    // The inline script stamped this once, at first paint. Keep it true to the
+    // cookie, or a member who signs out would still have "Log in" hidden.
+    document.documentElement.toggleAttribute(SESSION_HINT_ATTRIBUTE, hint);
+    if (!hint) {
+      setMe(null);
+      setFailed(false);
+      return;
+    }
+    if (me !== null || inFlight.current) return;
+    inFlight.current = true;
+    setFailed(false);
+    let live = true;
+    void fetchMe().then((result) => {
+      inFlight.current = false;
+      if (!live) return;
+      setMe(result);
+      setFailed(result === null);
+    });
+    return () => {
+      live = false;
+      inFlight.current = false;
+    };
+  }, [hint, me, pathname, tick]);
 
-  const status =
-    hint === null || (hint && me === null)
-      ? ('loading' as const)
-      : hint && me?.isSignedIn
+  // Re-render so the hint is read again; the effect above does the rest.
+  const refresh = useCallback(async () => setTick((value) => value + 1), []);
+
+  const status = !hint
+    ? ('signed-out' as const)
+    : me === null
+      ? failed
+        ? ('signed-out' as const)
+        : ('loading' as const)
+      : me.isSignedIn
         ? ('signed-in' as const)
         : ('signed-out' as const);
   const viewer = status === 'signed-in' && me ? me : SIGNED_OUT;

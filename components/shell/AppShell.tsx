@@ -51,7 +51,7 @@ import { useViewer } from './useViewer';
  * landmark list ambiguous for a screen reader.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { status, isAdmin, notifications, unreadCount } = useViewer();
+  const { status, isAdmin, notifications, unreadCount, refresh } = useViewer();
   const isSignedIn = status === 'signed-in';
   const isLoading = status === 'loading';
   const pathname = usePathname();
@@ -165,6 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Strip
           isSignedIn={isSignedIn}
           isLoading={isLoading}
+          onLogOut={refresh}
           isAdmin={isAdmin}
           notifications={notifications}
           unreadCount={unreadCount}
@@ -229,6 +230,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Strip({
   isSignedIn,
   isLoading,
+  onLogOut,
   isAdmin,
   notifications,
   unreadCount,
@@ -237,6 +239,7 @@ function Strip({
 }: {
   isSignedIn: boolean;
   isLoading: boolean;
+  onLogOut: () => void;
   isAdmin: boolean;
   notifications: NotificationItem[];
   unreadCount: number;
@@ -269,7 +272,7 @@ function Strip({
         // its locator around it. Registering **is** the first step of starting
         // a league, which is why the label does not change — the act is the
         // same one, and `/auth/register` carries them onward.
-        href={isSignedIn ? '/leagues/new' : '/auth/register'}
+        href={isSignedIn || isLoading ? '/leagues/new' : '/auth/register'}
         className="border-border-rule text-text-primary hover:bg-bg-surface focus-visible:outline-accent-fill flex min-h-11 items-center gap-2 border px-4 text-sm focus-visible:outline-2"
       >
         <PlusIcon />
@@ -301,7 +304,11 @@ function Strip({
           </Link>
         ) : null}
         <ThemeToggle />
-        <AccountControl isSignedIn={isSignedIn} isLoading={isLoading} />
+        <AccountControl
+          isSignedIn={isSignedIn}
+          isLoading={isLoading}
+          onLogOut={onLogOut}
+        />
       </div>
     </div>
   );

@@ -202,7 +202,33 @@ async function cleanupLeagues() {
  * `e2e/global-teardown.ts` removes them after every worker is done.
  */
 
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } });
+
+  test('a signed-out visitor still sees the way in', async ({ page }) => {
+    // The shell's HTML is shared, so what it paints with no script at all is
+    // the signed-out shell. The only thing that may hide it is the inline
+    // script, and that needs JavaScript and a session cookie.
+    await page.goto('/how-it-works');
+
+    await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+  });
+});
+
 test.describe('signed-in surfaces', () => {
+  test('signing out changes the shell without a reload', async ({ page }) => {
+    await signInAs(page, { email: `${TAG}-signout@example.test` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/how-it-works');
+    await expect(page.getByRole('button', { name: /^Notifications/ })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log out' }).click();
+
+    await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+  });
+
   for (const [name, viewport] of [
     ['desktop', { width: 1280, height: 800 }],
     ['mobile', { width: 390, height: 844 }],
@@ -219,7 +245,10 @@ test.describe('signed-in surfaces', () => {
         w.sawLogIn = false;
         const look = () => {
           for (const link of document.querySelectorAll('a[href="/auth/login"]')) {
-            if ((link as HTMLElement).offsetParent !== null) w.sawLogIn = true;
+            // `checkVisibility`, not `offsetParent`: the pre-hydration hide is
+            // `visibility: hidden`, which leaves an offsetParent in place.
+            if ((link as HTMLElement).checkVisibility({ visibilityProperty: true }))
+              w.sawLogIn = true;
           }
           requestAnimationFrame(look);
         };

@@ -1,5 +1,8 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const pathname = vi.hoisted(() => ({ current: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => pathname.current }));
 
 import { useViewer } from './useViewer';
 
@@ -19,6 +22,7 @@ function clearCookies() {
 }
 
 afterEach(() => {
+  pathname.current = '/';
   clearCookies();
   fetchMock.mockReset();
 });
@@ -69,21 +73,68 @@ describe('useViewer', () => {
     await waitFor(() => expect(result.current.status).toBe('signed-out'));
   });
 
-  it('refresh asks /api/me again', async () => {
-    writeCookie('__client_uat=1; path=/');
-    fetchMock.mockImplementation(async () =>
-      Response.json({
-        isSignedIn: true,
-        isAdmin: false,
-        notifications: [],
-        unreadCount: 0,
-      }),
-    );
+  const signedInResponse = () =>
+    Response.json({
+      isSignedIn: true,
+      isAdmin: false,
+      notifications: [],
+      unreadCount: 0,
+    });
 
+  it('notices the hint going away on the next route change, with no request', async () => {
+    writeCookie('__client_uat=1; path=/');
+    fetchMock.mockImplementation(async () => signedInResponse());
+    const { result, rerender } = renderHook(() => useViewer());
+    await waitFor(() => expect(result.current.status).toBe('signed-in'));
+
+    clearCookies();
+    pathname.current = '/next';
+    rerender();
+
+    await waitFor(() => expect(result.current.status).toBe('signed-out'));
+    expect(result.current.unreadCount).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('notices a hint appearing on the next route change, and asks once', async () => {
+    fetchMock.mockImplementation(async () => signedInResponse());
+    const { result, rerender } = renderHook(() => useViewer());
+    expect(result.current.status).toBe('signed-out');
+
+    writeCookie('__client_uat=1; path=/');
+    pathname.current = '/next';
+    rerender();
+    await waitFor(() => expect(result.current.status).toBe('signed-in'));
+
+    pathname.current = '/again';
+    rerender();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refresh re-reads the hint without a navigation', async () => {
+    writeCookie('__client_uat=1; path=/');
+    fetchMock.mockImplementation(async () => signedInResponse());
     const { result } = renderHook(() => useViewer());
     await waitFor(() => expect(result.current.status).toBe('signed-in'));
-    await result.current.refresh();
 
+    clearCookies();
+    await act(async () => result.current.refresh());
+
+    await waitFor(() => expect(result.current.status).toBe('signed-out'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed request once, settles signed out, and tries again on the next route change', async () => {
+    writeCookie('__client_uat=1; path=/');
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const { result, rerender } = renderHook(() => useViewer());
+
+    await waitFor(() => expect(result.current.status).toBe('signed-out'));
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockImplementation(async () => signedInResponse());
+    pathname.current = '/next';
+    rerender();
+    await waitFor(() => expect(result.current.status).toBe('signed-in'));
   });
 });
