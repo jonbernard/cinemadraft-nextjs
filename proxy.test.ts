@@ -52,6 +52,8 @@ describe('proxy', () => {
     expect(matches('/films/arrival-329865')).toBe(false);
     expect(matches('/films/arrival-329865', { 'next-action': 'abc' })).toBe(true);
     expect(matches('/films')).toBe(true);
+    expect(matches('/films/a/b')).toBe(true);
+    expect(matches('/films/arrival-329865/opengraph-image-abc')).toBe(true);
     expect(matches('/leagues')).toBe(true);
     expect(matches('/api/films/329865/mine')).toBe(true);
     expect(matches('/api/me')).toBe(true);
@@ -62,9 +64,9 @@ describe('proxy', () => {
     const { config } = await import('./proxy');
 
     expect(config.matcher).toEqual([
-      '/((?!_next|films/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+      '/((?!_next|films/[^/]+$|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
       '/(api|trpc)(.*)',
-      { source: '/films/:path*', has: [{ type: 'header', key: 'next-action' }] },
+      { source: '/films/:film', has: [{ type: 'header', key: 'next-action' }] },
     ]);
   });
 });
