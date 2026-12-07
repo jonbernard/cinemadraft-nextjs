@@ -65,7 +65,14 @@ export default isTestAuthEnabled()
 export const config = {
   matcher: [
     // Skip Next internals and static files unless they appear in search params.
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+    // 🔴 `films/` is skipped: film pages read no session (Task 9) and are CDN-cached,
+    // so Clerk's middleware has no business there. It is still needed for server
+    // actions (watch, review), which POST to the page URL — the `has` entry below.
+    // Consequence: no Clerk handshake on film pages, so an expired `__session`
+    // is not refreshed there; useViewer/useFilmViewer wait for clerk-js to load
+    // and ask again (see components/shell/ClerkReady.tsx).
+    '/((?!_next|films/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
     '/(api|trpc)(.*)',
+    { source: '/films/:path*', has: [{ type: 'header', key: 'next-action' }] },
   ],
 };
