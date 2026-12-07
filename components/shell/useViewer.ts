@@ -1,11 +1,18 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { hasSessionHint, SESSION_HINT_ATTRIBUTE } from '@/lib/session-hint';
-
 import type { NotificationItem } from './NotificationBell';
+import { askAgainWhenClerkReady, WhenClerkReady } from './whenClerkReady';
 
 type Me = {
   isSignedIn: boolean;
@@ -83,6 +90,7 @@ export function useViewer() {
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
+  const whenReady = useContext(WhenClerkReady);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `pathname` and `tick` are triggers, not inputs; each re-runs the check below.
   useEffect(() => {
@@ -98,7 +106,7 @@ export function useViewer() {
     inFlight.current = true;
     setFailed(false);
     let live = true;
-    void fetchMe().then((result) => {
+    void askAgainWhenClerkReady(fetchMe, whenReady).then((result) => {
       inFlight.current = false;
       if (!live) return;
       setMe(result);
@@ -108,7 +116,7 @@ export function useViewer() {
       live = false;
       inFlight.current = false;
     };
-  }, [hint, me, pathname, tick]);
+  }, [hint, me, pathname, tick, whenReady]);
 
   // Re-render so the hint is read again; the effect above does the rest.
   const refresh = useCallback(async () => {

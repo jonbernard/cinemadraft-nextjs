@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
+import { useContext, useEffect, useState } from 'react';
 import { useSessionHint } from '@/components/shell/useViewer';
+import {
+  askAgainWhenClerkReady,
+  WhenClerkReady,
+  type WhenReady,
+} from '@/components/shell/whenClerkReady';
 import type { MyReview } from '@/lib/services/reviews';
 
 type Mine = { isSignedIn: boolean; watched: boolean; review: MyReview | null };
@@ -21,7 +25,7 @@ const listeners = new Set<() => void>();
 /** Mounted slots per film. The answer lives only as long as someone is showing it. */
 const mounted = new Map<string, number>();
 
-async function fetchMine(tmdbId: string): Promise<Mine> {
+async function askMine(tmdbId: string): Promise<Mine | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetch(`/api/films/${tmdbId}/mine`);
@@ -39,15 +43,25 @@ async function fetchMine(tmdbId: string): Promise<Mine> {
       // fall through to the retry
     }
   }
+  return null;
+}
+
+async function fetchMine(tmdbId: string, whenReady: WhenReady): Promise<Mine> {
+  const mine = await askAgainWhenClerkReady(() => askMine(tmdbId), whenReady);
+  if (mine) return mine;
   // Not remembered: the next mount asks again.
   answers.delete(tmdbId);
   return SIGNED_OUT;
 }
 
-function load(tmdbId: string): Promise<Mine> {
+// `patchFilmViewer` runs after a slot already asked, so its default is never used.
+function load(
+  tmdbId: string,
+  whenReady: WhenReady = () => Promise.resolve(),
+): Promise<Mine> {
   let answer = answers.get(tmdbId);
   if (!answer) {
-    answer = fetchMine(tmdbId);
+    answer = fetchMine(tmdbId, whenReady);
     answers.set(tmdbId, answer);
   }
   return answer;
@@ -84,6 +98,7 @@ export function useFilmViewer(tmdbId: string): {
   review: MyReview | null;
 } {
   const hint = useSessionHint();
+  const whenReady = useContext(WhenClerkReady);
   const [mine, setMine] = useState<Mine | null>(null);
 
   useEffect(() => {
@@ -94,7 +109,7 @@ export function useFilmViewer(tmdbId: string): {
     }
     let live = true;
     const read = () =>
-      void load(tmdbId).then((answer) => {
+      void load(tmdbId, whenReady).then((answer) => {
         if (live) setMine(answer);
       });
     read();
@@ -111,7 +126,7 @@ export function useFilmViewer(tmdbId: string): {
         answers.delete(tmdbId);
       }
     };
-  }, [hint, tmdbId]);
+  }, [hint, tmdbId, whenReady]);
 
   if (!hint) return { status: 'signed-out', watched: false, review: null };
   if (mine === null) return { status: 'loading', watched: false, review: null };

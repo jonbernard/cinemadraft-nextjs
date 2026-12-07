@@ -1,10 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const pathname = vi.hoisted(() => ({ current: '/' }));
 vi.mock('next/navigation', () => ({ usePathname: () => pathname.current }));
 
 import { useViewer } from './useViewer';
+import { WhenClerkReady } from './whenClerkReady';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
@@ -136,5 +138,65 @@ describe('useViewer', () => {
     pathname.current = '/next';
     rerender();
     await waitFor(() => expect(result.current.status).toBe('signed-in'));
+  });
+
+  describe('an expired token the page never refreshed', () => {
+    const signedOut = () =>
+      Response.json({
+        isSignedIn: false,
+        isAdmin: false,
+        notifications: [],
+        unreadCount: 0,
+      });
+    function gate() {
+      let open = () => {};
+      const ready = new Promise<void>((resolve) => (open = resolve));
+      const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(WhenClerkReady, { value: () => ready }, children);
+      return { open, wrapper };
+    }
+
+    it('waits for Clerk, asks once more, and is then signed in', async () => {
+      writeCookie('__client_uat=1; path=/');
+      fetchMock.mockResolvedValueOnce(signedOut());
+      fetchMock.mockResolvedValueOnce(signedInResponse());
+      const { open, wrapper } = gate();
+      const { result } = renderHook(() => useViewer(), { wrapper });
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.current.status).toBe('loading');
+
+      await act(async () => open());
+      await waitFor(() => expect(result.current.status).toBe('signed-in'));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('makes no request at all without a hint, even once Clerk is ready', async () => {
+      const { open, wrapper } = gate();
+      renderHook(() => useViewer(), { wrapper });
+      await act(async () => open());
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('settles signed out, with no third request, when the second answer agrees', async () => {
+      writeCookie('__client_uat=1; path=/');
+      fetchMock.mockImplementation(async () => signedOut());
+      const { open, wrapper } = gate();
+      const { result } = renderHook(() => useViewer(), { wrapper });
+      await act(async () => open());
+
+      await waitFor(() => expect(result.current.status).toBe('signed-out'));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
   });
 });

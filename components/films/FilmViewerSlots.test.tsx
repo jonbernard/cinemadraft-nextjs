@@ -11,6 +11,7 @@ vi.mock('@/actions/reviews/save-review', () => ({ saveReview }));
 vi.mock('@/actions/reviews/delete-review', () => ({ deleteReview }));
 
 import { SESSION_CHANGED } from '@/components/shell/useViewer';
+import { WhenClerkReady } from '@/components/shell/whenClerkReady';
 
 import { FilmReviewSlot, FilmWatchedSlot } from './FilmViewerSlots';
 import { resetFilmViewer } from './useFilmViewer';
@@ -179,5 +180,31 @@ describe('the film viewer slots', () => {
       window.dispatchEvent(new Event(SESSION_CHANGED));
     });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('wait for Clerk and ask once more when the first answer is signed out', async () => {
+    writeCookie('__client_uat=1; path=/');
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ isSignedIn: false, watched: false, review: null }),
+    });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ isSignedIn: true, watched: true, review: null }),
+    });
+    let open = () => {};
+    const ready = new Promise<void>((resolve) => (open = resolve));
+    render(<WhenClerkReady value={() => ready}>{both()}</WhenClerkReady>);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => open());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: /watched/i })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

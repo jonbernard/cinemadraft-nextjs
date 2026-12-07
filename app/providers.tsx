@@ -7,6 +7,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter';
 import type { ReactNode } from 'react';
 
+import { ClerkReadyProvider } from '@/components/shell/ClerkReady';
 import { SIGN_IN_URL } from '@/lib/auth-routes';
 import { theme } from '@/theme';
 import { clerkAppearance } from '@/theme/clerk';
@@ -100,7 +101,9 @@ export function Providers({ children }: { children: ReactNode }) {
       }}
       appearance={clerkAppearance}
     >
-      <Shell>{children}</Shell>
+      <ClerkReadyProvider>
+        <Shell>{children}</Shell>
+      </ClerkReadyProvider>
     </ClerkProvider>
   );
 }
