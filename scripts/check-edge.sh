@@ -33,7 +33,9 @@ check "/ server: cloudflare" $ok "server: $(header server "$H")"
 [ "$(header cf-cache-status "$H")" = dynamic ] && ok=1 || ok=0
 check "/ cf-cache-status: DYNAMIC" $ok "got: $(header cf-cache-status "$H")"
 H=$(headers_of -H 'Cookie: __session=x' "$ORIGIN/")
-[ "$(header cf-cache-status "$H")" != hit ] && ok=1 || ok=0
+# Absent is a failure too: no header means the request never met the cache.
+CS=$(header cf-cache-status "$H")
+{ [ -n "$CS" ] && [ "$CS" != hit ]; } && ok=1 || ok=0
 check "/ with a session cookie is never HIT" $ok "got: $(header cf-cache-status "$H")"
 
 # Cached assets: the second request must be a HIT.
@@ -49,9 +51,11 @@ OG=$(curl -s "$ORIGIN$FILM" | grep -o '<meta[^>]*og:image[^>]*>' | head -1 \
 if [ -n "$OG" ]; then second_hit "film og:image" "$OG"; else check "film og:image" 0 "no og:image meta on $FILM"; fi
 
 # Bots: AI scrapers blocked, link-preview fetchers let through.
-S=$(status_of "$(headers_of -A 'GPTBot/1.2' "$ORIGIN$FILM")")
-[ "$S" = 403 ] && ok=1 || ok=0
-check "GPTBot is 403" $ok "got: $S"
+# Via Cloudflare, not the old host: Vercel already 403s GPTBot by itself.
+H=$(headers_of -A 'GPTBot/1.2' "$ORIGIN$FILM")
+S=$(status_of "$H")
+{ [ "$S" = 403 ] && [ "$(header server "$H")" = cloudflare ]; } && ok=1 || ok=0
+check "GPTBot is 403 from Cloudflare" $ok "got: $S, server: $(header server "$H")"
 S=$(status_of "$(headers_of -A 'facebookexternalhit/1.1' "$ORIGIN$FILM")")
 BODY=$(curl -s -A 'facebookexternalhit/1.1' "$ORIGIN$FILM")
 { [ "$S" = 200 ] && [[ $BODY == *og:image* ]]; } && ok=1 || ok=0

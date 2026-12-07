@@ -336,6 +336,7 @@ function SimilarFilms({ films }: { films: FilmPage['similar'] }) {
         {films.map((film) => (
           <li key={film.tmdbId}>
             <Link
+              prefetch={false}
               href={filmHref(film)}
               className="focus-visible:outline-accent-fill group flex flex-col gap-2 focus-visible:outline-2"
             >
