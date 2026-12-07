@@ -12,7 +12,7 @@ import {
 
 import { hasSessionHint, SESSION_HINT_ATTRIBUTE } from '@/lib/session-hint';
 import type { NotificationItem } from './NotificationBell';
-import { askAgainWhenClerkReady, WhenClerkReady } from './whenClerkReady';
+import { askAgainWhenClerkReady, CLERK_LATE, WhenClerkReady } from './whenClerkReady';
 
 type Me = {
   isSignedIn: boolean;
@@ -94,9 +94,6 @@ export function useViewer() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `pathname` and `tick` are triggers, not inputs; each re-runs the check below.
   useEffect(() => {
-    // The inline script stamped this once, at first paint. Keep it true to the
-    // cookie, or a member who signs out would still have "Log in" hidden.
-    document.documentElement.toggleAttribute(SESSION_HINT_ATTRIBUTE, hint);
     if (!hint) {
       setMe(null);
       setFailed(false);
@@ -118,12 +115,10 @@ export function useViewer() {
     };
   }, [hint, me, pathname, tick, whenReady]);
 
-  // Re-render so the hint is read again; the effect above does the rest.
-  const refresh = useCallback(async () => {
-    setTick((value) => value + 1);
-    window.dispatchEvent(new Event(SESSION_CHANGED));
-  }, []);
-
+  // The inline script stamped the attribute at first paint, hiding "Log in" for
+  // a browser with a session. Keep it true to what we learned: hidden only while
+  // there is a hint and no verdict, so a dead session (hint cookie, server says
+  // signed out) still gets its way in.
   const status = !hint
     ? ('signed-out' as const)
     : me === null
@@ -133,6 +128,26 @@ export function useViewer() {
       : me.isSignedIn
         ? ('signed-in' as const)
         : ('signed-out' as const);
+  useEffect(() => {
+    document.documentElement.toggleAttribute(
+      SESSION_HINT_ATTRIBUTE,
+      status !== 'signed-out',
+    );
+  }, [status]);
+
+  // clerk-js loaded after we gave up waiting: forget the answer and ask again.
+  useEffect(() => {
+    const again = () => setMe(null);
+    window.addEventListener(CLERK_LATE, again);
+    return () => window.removeEventListener(CLERK_LATE, again);
+  }, []);
+
+  // Re-render so the hint is read again; the effect above does the rest.
+  const refresh = useCallback(async () => {
+    setTick((value) => value + 1);
+    window.dispatchEvent(new Event(SESSION_CHANGED));
+  }, []);
+
   const viewer = status === 'signed-in' && me ? me : SIGNED_OUT;
 
   return {

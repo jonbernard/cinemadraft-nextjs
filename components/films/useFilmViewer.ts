@@ -4,6 +4,7 @@ import { useContext, useEffect, useState } from 'react';
 import { useSessionHint } from '@/components/shell/useViewer';
 import {
   askAgainWhenClerkReady,
+  CLERK_LATE,
   WhenClerkReady,
   type WhenReady,
 } from '@/components/shell/whenClerkReady';
@@ -108,15 +109,25 @@ export function useFilmViewer(tmdbId: string): {
       return;
     }
     let live = true;
-    const read = () =>
-      void load(tmdbId, whenReady).then((answer) => {
+    let seen: Promise<Mine> | undefined;
+    const read = () => {
+      seen = load(tmdbId, whenReady);
+      void seen.then((answer) => {
         if (live) setMine(answer);
       });
+    };
     read();
+    // Every slot hears this; only the first to see the stale answer clears it.
+    const late = () => {
+      if (answers.get(tmdbId) === seen) answers.delete(tmdbId);
+      read();
+    };
+    window.addEventListener(CLERK_LATE, late);
     listeners.add(read);
     mounted.set(tmdbId, (mounted.get(tmdbId) ?? 0) + 1);
     return () => {
       live = false;
+      window.removeEventListener(CLERK_LATE, late);
       listeners.delete(read);
       const left = (mounted.get(tmdbId) ?? 1) - 1;
       if (left > 0) {

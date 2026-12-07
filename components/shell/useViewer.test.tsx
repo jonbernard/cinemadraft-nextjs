@@ -6,7 +6,7 @@ const pathname = vi.hoisted(() => ({ current: '/' }));
 vi.mock('next/navigation', () => ({ usePathname: () => pathname.current }));
 
 import { useViewer } from './useViewer';
-import { WhenClerkReady } from './whenClerkReady';
+import { CLERK_LATE, WhenClerkReady } from './whenClerkReady';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
@@ -140,6 +140,26 @@ describe('useViewer', () => {
     await waitFor(() => expect(result.current.status).toBe('signed-in'));
   });
 
+  it('shows the signed-out controls, by clearing the pre-paint hide, for a dead session', async () => {
+    writeCookie('__client_uat=1; path=/');
+    document.documentElement.setAttribute('data-session-hint', '');
+    fetchMock.mockImplementation(async () =>
+      Response.json({
+        isSignedIn: false,
+        isAdmin: false,
+        notifications: [],
+        unreadCount: 0,
+      }),
+    );
+    const { result } = renderHook(() => useViewer());
+    // Still hidden while we do not know.
+    expect(document.documentElement.hasAttribute('data-session-hint')).toBe(true);
+
+    await waitFor(() => expect(result.current.status).toBe('signed-out'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(document.documentElement.hasAttribute('data-session-hint')).toBe(false);
+  });
+
   describe('an expired token the page never refreshed', () => {
     const signedOut = () =>
       Response.json({
@@ -173,6 +193,25 @@ describe('useViewer', () => {
       await act(async () => open());
       await waitFor(() => expect(result.current.status).toBe('signed-in'));
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again, and ends signed in, when Clerk loads after the wait gave up', async () => {
+      writeCookie('__client_uat=1; path=/');
+      fetchMock.mockResolvedValueOnce(signedOut());
+      fetchMock.mockResolvedValueOnce(signedOut());
+      fetchMock.mockImplementation(async () => signedInResponse());
+      // whenReady resolving at once is what the provider does on give-up.
+      const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(WhenClerkReady, { value: () => Promise.resolve() }, children);
+      const { result } = renderHook(() => useViewer(), { wrapper });
+      await waitFor(() => expect(result.current.status).toBe('signed-out'));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        window.dispatchEvent(new Event(CLERK_LATE));
+      });
+      await waitFor(() => expect(result.current.status).toBe('signed-in'));
+      expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
     it('makes no request at all without a hint, even once Clerk is ready', async () => {

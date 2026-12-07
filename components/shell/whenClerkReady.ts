@@ -8,6 +8,9 @@ import { createContext } from 'react';
 export type WhenReady = () => Promise<void>;
 export const WhenClerkReady = createContext<WhenReady>(() => Promise.resolve());
 
+/** Fired when clerk-js finished loading after the callers had given up waiting. */
+export const CLERK_LATE = 'cinemadraft:clerk-late';
+
 /**
  * Film pages and `/api/*` carry no Clerk handshake, so a ~60s session token
  * that expired while the tab was away reads as signed out. If the browser has a

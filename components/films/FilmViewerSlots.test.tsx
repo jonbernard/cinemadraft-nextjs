@@ -11,7 +11,7 @@ vi.mock('@/actions/reviews/save-review', () => ({ saveReview }));
 vi.mock('@/actions/reviews/delete-review', () => ({ deleteReview }));
 
 import { SESSION_CHANGED } from '@/components/shell/useViewer';
-import { WhenClerkReady } from '@/components/shell/whenClerkReady';
+import { CLERK_LATE, WhenClerkReady } from '@/components/shell/whenClerkReady';
 
 import { FilmReviewSlot, FilmWatchedSlot } from './FilmViewerSlots';
 import { resetFilmViewer } from './useFilmViewer';
@@ -206,5 +206,23 @@ describe('the film viewer slots', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('button', { name: /watched/i })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ask again, and show the member, when Clerk loads after the wait gave up', async () => {
+    writeCookie('__client_uat=1; path=/');
+    let calls = 0;
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ isSignedIn: ++calls > 2, watched: true, review: null }),
+    }));
+    render(<WhenClerkReady value={() => Promise.resolve()}>{both()}</WhenClerkReady>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('watched-toggle-1')).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(new Event(CLERK_LATE));
+    });
+    expect(await screen.findByTestId('watched-toggle-1')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
