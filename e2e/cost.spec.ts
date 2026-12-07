@@ -24,10 +24,15 @@ async function rscRequestsAfterLoading(page: Page, path: string): Promise<string
   await page.goto(path);
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  // A deliberate wait: there is no event for "a prefetch that never came". Spelled
-  // as an in-page timer because CI's grep reserves `waitForTimeout` for the
-  // journey pacing knob, which is demo pacing and not this.
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+  // No clock: let the page settle rather than sleep. A frame after the scroll
+  // lets the viewport observer see the newly visible links, and an idle
+  // callback after that means the work it queued (the prefetches) has run.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestIdleCallback(() => resolve())),
+      ),
+  );
 
   // Guard the guard: the page really loaded, so an empty list is not an empty
   // capture.
