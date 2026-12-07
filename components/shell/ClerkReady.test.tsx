@@ -14,6 +14,7 @@ import { ClerkReadyProvider, GIVE_UP_MS } from './ClerkReady';
 import { CLERK_LATE, WhenClerkReady } from './whenClerkReady';
 
 let whenReady: () => Promise<void>;
+// biome-ignore lint/style/useComponentExportOnlyModules: a fixture for this file only; Fast Refresh does not run tests
 function Probe() {
   whenReady = useContext(WhenClerkReady);
   return null;

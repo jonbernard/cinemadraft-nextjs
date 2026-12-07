@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { CLERK_LATE, WhenClerkReady, type WhenReady } from './whenClerkReady';
 
 /** Longest a signed-in-looking browser waits for clerk-js before giving up. */
+// biome-ignore lint/style/useComponentExportOnlyModules: the timeout and the provider that uses it are one unit; the test imports the constant
 export const GIVE_UP_MS = 5000;
 
 /**

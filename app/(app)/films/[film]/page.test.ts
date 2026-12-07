@@ -24,6 +24,8 @@ const root = resolve(__dirname, '../../../..');
 const START = [
   'app/(app)/films/[film]/page.tsx',
   'app/(app)/layout.tsx',
+  // Rendered for `notFound()` on a film URL, and that output is CDN-cached too.
+  'app/(app)/not-found.tsx',
   'app/layout.tsx',
 ].map((file) => join(root, file));
 

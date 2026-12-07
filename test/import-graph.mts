@@ -8,7 +8,12 @@ import { dirname, resolve } from 'node:path';
  */
 const IMPORT =
   /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]/g;
-const TYPE_ONLY = /\b(?:import|export)\s+type\s[\s\S]*?from\s*['"]([^'"]+)['"]/g;
+// One statement only: the body cannot run past a `;`, a quote, or the next
+// `import`/`export` keyword (types written without a `;`), so an
+// `export type Foo = {…}` cannot swallow a later `export … from`.
+// `import type X = require(...)` has no `from`, so it never matches.
+const TYPE_ONLY =
+  /\b(?:import|export)\s+type\b(?:(?!\b(?:import|export)\b)[^;'"])*?\bfrom\s*['"][^'"]+['"]\s*;?/g;
 
 /** First-party specifiers only — a bare package name can never reach `lib/db`. */
 export function resolveSpecifier(
@@ -43,14 +48,12 @@ export function resolveSpecifier(
  * `import 'x'` and `import('…')`. `import type` is erased before the module runs, so it is left out.
  */
 export function valueSpecifiers(file: string): string[] {
-  const source = readFileSync(file, 'utf8');
-  const typeOnly = new Set([...source.matchAll(TYPE_ONLY)].map((m) => m[1]));
-  const out: string[] = [];
-  for (const match of source.matchAll(IMPORT)) {
-    const specifier = (match[1] ?? match[2] ?? match[3]) as string;
-    if (!typeOnly.has(specifier)) out.push(specifier);
-  }
-  return out;
+  // Cut the erased statements out, then scan what is left: keying by specifier
+  // would let `import type {X} from 'm'` hide `import {y} from 'm'`.
+  const source = readFileSync(file, 'utf8').replace(TYPE_ONLY, '');
+  return [...source.matchAll(IMPORT)].map(
+    (match) => (match[1] ?? match[2] ?? match[3]) as string,
+  );
 }
 
 /** The first-party files `valueSpecifiers` resolves to. */
