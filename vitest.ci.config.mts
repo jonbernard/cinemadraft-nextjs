@@ -107,11 +107,6 @@ export default config([
   // `actions/profile/feed-actions.test.ts`, which seed every row they touch
   // and run here.
   'lib/services/profile.production.test.ts',
-  // The sitemap's film list, which is only non-empty against the restored
-  // 1,355 titles. The privacy guard that shares the route — no league,
-  // member, auth or admin URL may ever be published — is `sitemap.test.ts`,
-  // which holds on an empty database and runs here.
-  'app/sitemap.production.test.ts',
   // The worked example on /how-it-works, read against the restored season: it
   // asserts agreement with the real leaderboard — the top row of league 1's
   // scored season, its `nominations`/`winners`/`awards.points` rows and the

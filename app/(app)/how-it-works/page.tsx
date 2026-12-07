@@ -161,12 +161,14 @@ export default async function HowItWorksPage() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
+              prefetch={false}
               href="/auth/register"
               className="bg-accent-fill focus-visible:outline-accent-fill flex min-h-11 items-center rounded-sm px-5 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               Start a league
             </Link>
             <Link
+              prefetch={false}
               href="/"
               className="text-text-secondary hover:text-text-primary focus-visible:outline-accent-fill flex min-h-11 items-center px-1 text-sm underline underline-offset-4 focus-visible:outline-2"
             >
@@ -329,12 +331,14 @@ export default async function HowItWorksPage() {
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Link
+            prefetch={false}
             href="/auth/register"
             className="bg-accent-fill focus-visible:outline-accent-fill flex min-h-11 items-center rounded-sm px-5 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             Start a league
           </Link>
           <Link
+            prefetch={false}
             href="/"
             className="text-text-secondary hover:text-text-primary focus-visible:outline-accent-fill flex min-h-11 items-center px-1 text-sm underline underline-offset-4 focus-visible:outline-2"
           >

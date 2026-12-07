@@ -73,6 +73,7 @@ export function TabBar({
           const current = isCurrent(link.href, pathname);
           return (
             <Link
+              prefetch={false}
               key={link.href}
               href={link.href}
               aria-current={current ? 'page' : undefined}

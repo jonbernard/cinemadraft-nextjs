@@ -134,6 +134,7 @@ export function ScoringTable({
                     <li key={show.eventId}>
                       {show.abbreviation ? (
                         <Link
+                          prefetch={false}
                           href={`/award-shows/${show.abbreviation}`}
                           title={show.name ?? show.abbreviation}
                           className="focus-visible:outline-accent-fill block rounded-sm focus-visible:outline-2"

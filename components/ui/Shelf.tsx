@@ -55,6 +55,7 @@ export function Shelf({
       <SectionHead as={as} eyebrow={eyebrow} right={right}>
         {href ? (
           <Link
+            prefetch={false}
             href={href}
             className="focus-visible:outline-accent-fill hover:text-accent-text inline-flex items-center gap-1 focus-visible:outline-2"
           >

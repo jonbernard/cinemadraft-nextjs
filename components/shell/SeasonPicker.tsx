@@ -58,6 +58,7 @@ export function SeasonPicker({
         {seasons.map((entry) => (
           <li key={entry}>
             <Link
+              prefetch={false}
               href={`/?year=${entry}`}
               aria-current={entry === year ? 'page' : undefined}
               className={cn(
