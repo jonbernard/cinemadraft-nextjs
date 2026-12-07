@@ -407,21 +407,6 @@ jobs:
           fi
           echo "league URLs are spelled by leagueHref"
 
-      - name: Transactions go through writeTransaction
-        run: |
-          set -uo pipefail
-          # writeTransaction purges the public caches after COMMIT; the db
-          # hook's per-operation purge runs before it. Mirrored in
-          # scripts/layering.sh.
-          offenders=$(git grep -nF 'db.$transaction(' -- app lib actions \
-            ':!lib/db.ts' ':!*.test.ts' ':!*.test.tsx' 2>/dev/null || true)
-          if [ -n "$offenders" ]; then
-            echo "::error::open transactions with writeTransaction (lib/db.ts), not db.\$transaction"
-            echo "$offenders"
-            exit 1
-          fi
-          echo "no raw db.\$transaction"
-
       - name: No 🔴 in test titles
         run: |
           set -uo pipefail
