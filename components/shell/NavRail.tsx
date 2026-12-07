@@ -58,6 +58,7 @@ export function NavRail({
       className="bg-bg-panel rounded-sm flex h-full w-[208px] flex-col gap-6 p-3"
     >
       <Link
+        prefetch={false}
         href="/"
         aria-label="Cinemadraft, home"
         className="text-text-primary focus-visible:outline-accent-fill px-2 py-1 focus-visible:outline-2"
@@ -102,6 +103,7 @@ function Group({
                   transition — read `accent.fill` immediately. The token was always
                   correct; only the ring's first frame was wrong. */}
               <Link
+                prefetch={false}
                 href={link.href}
                 aria-current={current ? 'page' : undefined}
                 className={cn(

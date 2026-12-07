@@ -261,6 +261,7 @@ function NotificationRow({ item }: { item: NotificationItem }) {
 
   return (
     <Link
+      prefetch={false}
       href={item.link}
       className="hover:bg-bg-surface focus-visible:outline-accent-fill block rounded-sm focus-visible:outline-2"
     >

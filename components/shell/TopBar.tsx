@@ -66,6 +66,7 @@ export function TopBar({
       data-app-chrome
     >
       <Link
+        prefetch={false}
         href="/"
         aria-label="Cinemadraft, home"
         className="text-text-primary focus-visible:outline-accent-fill flex min-h-11 items-center focus-visible:outline-2 focus-visible:-outline-offset-2"

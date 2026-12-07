@@ -69,6 +69,7 @@ export function MoreSheet({
                 return (
                   <li key={link.href}>
                     <Link
+                      prefetch={false}
                       href={link.href}
                       aria-current={current ? 'page' : undefined}
                       className={cn(
@@ -103,6 +104,7 @@ export function MoreSheet({
         {isAdmin ? (
           <>
             <Link
+              prefetch={false}
               href="/admin"
               className="focus-visible:outline-accent-fill text-text-secondary hover:text-text-primary hover:bg-bg-surface flex min-h-11 items-center rounded-sm px-2 text-sm focus-visible:outline-2"
             >

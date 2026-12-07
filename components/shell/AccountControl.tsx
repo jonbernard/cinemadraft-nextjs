@@ -45,7 +45,7 @@ export function AccountControl({
 
   if (!isSignedIn) {
     return (
-      <Link href="/auth/login" className={cn(box, skin)}>
+      <Link prefetch={false} href="/auth/login" className={cn(box, skin)}>
         {compact ? (
           <>
             <PersonIcon />

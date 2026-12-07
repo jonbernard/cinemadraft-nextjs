@@ -3,31 +3,23 @@ import type { MetadataRoute } from 'next';
 import { canonical } from '@/lib/seo';
 
 /**
- * Crawl rules (P15.T6).
+ * Crawl rules.
  *
- * 🔴 Not a security boundary — `proxy.ts` is (D44). Everything disallowed here
- * either answers a redirect to sign-in or is a page nobody benefits from
- * finding in a search result; the point is crawl budget and tidy results, not
- * access control. A crawler that ignores this file learns nothing it could not
- * learn by requesting the URL directly, and the proxy answers that request.
+ * 🔴 Not a security boundary — `proxy.ts` is (D44). Indexing is homepage-only
+ * (owner's decision, 2026-12-07): everything else is disallowed so a crawler
+ * spends nothing on pages we do not want in a search result. A crawler that
+ * ignores this file learns nothing it could not learn by requesting the URL
+ * directly, and the proxy answers that request.
+ *
+ * `/$` allows only the exact root (Google's end-anchor); `/opengraph-image`
+ * stays fetchable so shared-link previews of the homepage keep their image.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: '*',
-      allow: '/',
-      disallow: [
-        '/admin',
-        '/leagues',
-        '/list',
-        '/watchlist',
-        '/members',
-        '/auth',
-        '/join',
-        // Not a page anybody searched for: it is the cascade-layer probe the
-        // smoke run measures (`app/tokens/page.tsx`).
-        '/tokens',
-      ],
+      allow: ['/$', '/opengraph-image'],
+      disallow: '/',
     },
     sitemap: canonical('/sitemap.xml'),
   };

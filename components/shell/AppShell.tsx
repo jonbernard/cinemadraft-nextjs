@@ -262,6 +262,7 @@ function Strip({
       </button>
 
       <Link
+        prefetch={false}
         // 🔴 A signed-out reader cannot start a league: `/leagues/new` is
         // protected, so this control bounced them to a login page that does
         // not say what they were trying to do. Found by P18.T9 while scoping
@@ -291,6 +292,7 @@ function Strip({
         ) : null}
         {isAdmin ? (
           <Link
+            prefetch={false}
             href="/admin"
             className="text-text-secondary hover:text-text-primary focus-visible:outline-accent-fill flex min-h-11 min-w-11 items-center justify-center focus-visible:outline-2"
           >
