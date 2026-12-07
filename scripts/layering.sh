@@ -202,9 +202,10 @@ check "no maxDuration above the Hobby ceiling of 60" \
 # spelled. A hand-built `/films/${id}` skips the slug part, and every click on
 # it costs a 308. Cache refreshes use the route pattern,
 # `revalidatePath('/films/[film]', 'page')`, which needs no title at all.
+# `/api/films/${id}/…` is an API path, not a film page, and is exempt.
 check "film URLs are spelled by filmHref" \
   "$(git grep -nE '/films/\$\{' -- app components lib actions ':!lib/utils/film-href.ts' \
-     2>/dev/null || true)"
+     2>/dev/null | grep -vF '/api/films/${' || true)"
 
 # D139: a league page URL puts the season and group in the path
 # (`/leagues/70/2027/group/1`), and `leagueHref` is the one place it is

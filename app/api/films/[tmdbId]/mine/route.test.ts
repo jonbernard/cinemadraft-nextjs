@@ -20,10 +20,7 @@ const SIGNED_OUT = { isSignedIn: false, watched: false, review: null };
 
 const ctx = (tmdbId: string) => ({ params: Promise.resolve({ tmdbId }) });
 const call = (tmdbId = TMDB_ID) =>
-  GET(
-    new Request(['http://localhost/api/films', tmdbId, 'mine'].join('/')) as never,
-    ctx(tmdbId),
-  );
+  GET(new Request(`http://localhost/api/films/${tmdbId}/mine`) as never, ctx(tmdbId));
 
 let userId = 0;
 

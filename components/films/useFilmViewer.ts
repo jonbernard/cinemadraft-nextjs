@@ -24,7 +24,7 @@ const mounted = new Map<string, number>();
 async function fetchMine(tmdbId: string): Promise<Mine> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(['/api/films', tmdbId, 'mine'].join('/'));
+      const response = await fetch(`/api/films/${tmdbId}/mine`);
       if (response.ok) {
         const body = (await response.json()) as Mine;
         const review = body.review
