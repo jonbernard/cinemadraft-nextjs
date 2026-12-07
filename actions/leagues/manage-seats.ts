@@ -10,7 +10,6 @@ import {
   dealIntoGroups,
   shuffle,
 } from '@/lib/services/group-assignment';
-import { personKey } from '@/lib/services/season-setup';
 import { type ActionResult, fail, ok, toActionResult } from '../result';
 import { authorizeLeague } from './guard';
 
@@ -205,13 +204,14 @@ const Returning = z.object({
 });
 
 /**
- * Seat someone from an earlier season in this one (D131). One press seats one
+ * Seat a member from an earlier season in this one (D131). One press seats one
  * person (D121): there is no "add everyone".
  *
  * 🔴 The source seat is read from the database and must belong to this
  * league and to an earlier season, so a caller cannot copy a seat out of
  * somebody else's league. A member comes back as themselves (their account,
- * not a placeholder with their name); everyone else by the name they had.
+ * not a placeholder with their name). 🔴 A placeholder seat is refused (D140):
+ * "Add a character" is the only way to add one.
  *
  * ponytail: check-then-insert, so two presses racing each other could seat
  * one person twice. The row leaves the list on the first press and the
@@ -239,20 +239,24 @@ export async function seatReturning(
       throw new ConflictError('people can only be added before the draft starts');
     }
 
-    const key = personKey(source);
+    const userId = source.userId;
+    if (userId == null) {
+      throw new ConflictError(
+        'placeholders are not carried over; add a character instead',
+      );
+    }
     const seated = await draftRepository.findByLeagueIdAndYear(
       parsed.data.leagueId,
       parsed.data.year,
     );
-    if (key == null || seated.some((seat) => personKey(seat) === key)) {
+    if (seated.some((seat) => seat.userId === userId)) {
       throw new ConflictError('they already have a seat this season');
     }
 
     const seat = await draftRepository.create({
       leagueId: parsed.data.leagueId,
       year: parsed.data.year,
-      userId: source.userId,
-      dummyName: source.userId == null ? source.dummyName : null,
+      userId,
     });
 
     revalidatePath(`/leagues/${parsed.data.leagueId}`, 'layout');
