@@ -17,6 +17,14 @@ export async function GET(
   ctx: RouteContext<'/api/films/[tmdbId]/mine'>,
 ): Promise<Response> {
   const { tmdbId } = await ctx.params;
+  // The same rule the actions apply. Refused before the session or the
+  // database is touched: nothing real has an id that is not digits.
+  if (!/^\d{1,20}$/.test(tmdbId)) {
+    return Response.json(
+      { isSignedIn: false, watched: false, review: null },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
   const user = await getCurrentUser().catch((error) => {
     if (error instanceof AccountLinkError) return null;
     throw error;

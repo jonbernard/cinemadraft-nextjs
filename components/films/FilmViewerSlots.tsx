@@ -38,6 +38,18 @@ export function FilmWatchedSlot({ tmdbId, title }: { tmdbId: string; title: stri
 
 export function FilmReviewSlot({ tmdbId, title }: { tmdbId: string; title: string }) {
   const { status, review } = useFilmViewer(tmdbId);
+  // `loading` is only known after hydration (the server and first client
+  // render both say signed out), so reserving the room cannot mismatch. It
+  // keeps Credits from jumping when the section arrives.
+  if (status === 'loading') {
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="film-review-placeholder"
+        className="min-h-32"
+      />
+    );
+  }
   if (status !== 'signed-in') return null;
 
   return (

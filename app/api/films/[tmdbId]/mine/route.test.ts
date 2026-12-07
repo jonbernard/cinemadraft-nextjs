@@ -20,7 +20,10 @@ const SIGNED_OUT = { isSignedIn: false, watched: false, review: null };
 
 const ctx = (tmdbId: string) => ({ params: Promise.resolve({ tmdbId }) });
 const call = (tmdbId = TMDB_ID) =>
-  GET(new Request(`http://localhost/api/films/${tmdbId}/mine`) as never, ctx(tmdbId));
+  GET(
+    new Request(['http://localhost/api/films', tmdbId, 'mine'].join('/')) as never,
+    ctx(tmdbId),
+  );
 
 let userId = 0;
 
@@ -84,6 +87,15 @@ describe('GET /api/films/[tmdbId]/mine', () => {
 
     expect(await response.json()).toEqual(SIGNED_OUT);
     expect(response.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('refuses an id that is not a TMDB id before reading the session', async () => {
+    for (const bad of ['abc', '1; drop', '1'.repeat(21), '']) {
+      const response = await call(bad);
+      expect(await response.json()).toEqual(SIGNED_OUT);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+    }
+    expect(getCurrentUser).not.toHaveBeenCalled();
   });
 
   it('answers signed out for a collided account instead of throwing', async () => {

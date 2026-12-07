@@ -65,6 +65,62 @@ describe('the film viewer slots', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/films/1/mine');
   });
 
+  it('ask again after every slot has unmounted, so a change made elsewhere shows', async () => {
+    writeCookie('__client_uat=1; path=/');
+    mine({ isSignedIn: true, watched: false, review: null });
+
+    const first = render(both());
+    expect(await screen.findByTestId('watched-toggle-1')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    first.unmount();
+
+    // Marked watched on another page (Browse, Watchlist) while away.
+    mine({ isSignedIn: true, watched: true, review: null });
+    render(both());
+
+    await waitFor(() =>
+      expect(screen.getByTestId('watched-toggle-1')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed request once', async () => {
+    writeCookie('__client_uat=1; path=/');
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ isSignedIn: true, watched: true, review: null }),
+      });
+
+    render(both());
+
+    expect(await screen.findByTestId('watched-toggle-1')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('hold the review slot open while loading, and nothing on the server render', async () => {
+    writeCookie('__client_uat=1; path=/');
+    let answer: (value: unknown) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    const { container } = render(<FilmReviewSlot tmdbId="1" title="Sinners" />);
+    expect(await screen.findByTestId('film-review-placeholder')).toBeInTheDocument();
+
+    await act(async () => {
+      answer({
+        ok: true,
+        json: async () => ({ isSignedIn: false, watched: false, review: null }),
+      });
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('render nothing when the server says signed out', async () => {
     writeCookie('__client_uat=1; path=/');
     mine({ isSignedIn: false, watched: false, review: null });

@@ -10,17 +10,21 @@ type Mine = { isSignedIn: boolean; watched: boolean; review: MyReview | null };
 const SIGNED_OUT: Mine = { isSignedIn: false, watched: false, review: null };
 
 /**
- * One request per film per page load, however many slots ask: the promise is
- * what is shared. Cleared when the session ends, so the next member never sees
- * the last one's answer.
+ * One request per film per page visit, however many slots ask: the promise is
+ * what is shared. Dropped when the last slot for the film unmounts (other
+ * pages mark films watched without telling us, so a return visit must ask
+ * again) and when the session ends (the next member must not see the last
+ * one's answer).
  */
 const answers = new Map<string, Promise<Mine>>();
 const listeners = new Set<() => void>();
+/** Mounted slots per film. The answer lives only as long as someone is showing it. */
+const mounted = new Map<string, number>();
 
 async function fetchMine(tmdbId: string): Promise<Mine> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(`/api/films/${tmdbId}/mine`);
+      const response = await fetch(['/api/films', tmdbId, 'mine'].join('/'));
       if (response.ok) {
         const body = (await response.json()) as Mine;
         const review = body.review
@@ -64,6 +68,7 @@ export function patchFilmViewer(tmdbId: string, patch: Partial<Mine>): void {
 /** For tests: forget everything. */
 export function resetFilmViewer(): void {
   answers.clear();
+  mounted.clear();
 }
 
 /**
@@ -94,9 +99,17 @@ export function useFilmViewer(tmdbId: string): {
       });
     read();
     listeners.add(read);
+    mounted.set(tmdbId, (mounted.get(tmdbId) ?? 0) + 1);
     return () => {
       live = false;
       listeners.delete(read);
+      const left = (mounted.get(tmdbId) ?? 1) - 1;
+      if (left > 0) {
+        mounted.set(tmdbId, left);
+      } else {
+        mounted.delete(tmdbId);
+        answers.delete(tmdbId);
+      }
     };
   }, [hint, tmdbId]);
 

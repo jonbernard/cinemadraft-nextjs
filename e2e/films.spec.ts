@@ -514,6 +514,13 @@ test.describe('a film page for a signed-in member', () => {
     expect(stranger).toContain('La La Land');
     expect(member).not.toContain(SECRET_REVIEW);
     expect(stranger).not.toContain(SECRET_REVIEW);
+    // Erasing ids and sorting could hide a difference that is only in how many
+    // lines there are, so say it outright, and say what must not appear at all.
+    expect(canon(member).flight).toHaveLength(canon(stranger).flight.length);
+    for (const body of [member, stranger]) {
+      expect(body).not.toContain(MEMBER);
+      expect(body).not.toContain(`"userId":${userId}`);
+    }
     expect(canon(member)).toEqual(canon(stranger));
   });
 
