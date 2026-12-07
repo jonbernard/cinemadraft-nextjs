@@ -1,5 +1,5 @@
 import type { DraftModel } from '@/generated/prisma/models';
-import { db } from '@/lib/db';
+import { db, writeTransaction } from '@/lib/db';
 import { ConflictError, NotFoundError } from '@/lib/errors';
 
 /**
@@ -283,7 +283,7 @@ export const draftRepository = {
   ): Promise<void> {
     if (assignments.length === 0) return;
     const now = new Date();
-    await db.$transaction(
+    await writeTransaction(
       assignments.map((assignment) =>
         db.draft.updateMany({
           where: { id: assignment.draftId, leagueId },

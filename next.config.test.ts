@@ -67,3 +67,28 @@ describe('images.remotePatterns', () => {
     ).toBe(false);
   });
 });
+
+describe('htmlLimitedBots', () => {
+  // One CDN-cached HTML serves every User-Agent, so link-preview bots must get
+  // metadata in <head> from it: streaming metadata has to be off for everyone.
+  it('treats every user agent as HTML-limited', () => {
+    expect(nextConfig.htmlLimitedBots).toEqual(/.*/);
+    expect(nextConfig.htmlLimitedBots?.test('Mozilla/5.0 Chrome/130')).toBe(true);
+  });
+});
+
+describe('headers', () => {
+  // The CDN caches film pages for a day; `purgePublicCaches` purges the tag.
+  // One segment only: `/films` and `/films/a/b` must not carry it.
+  it('caches /films/:film on the CDN, tagged for the purge', async () => {
+    const rules = await nextConfig.headers?.();
+    expect(rules?.map((r) => r.source)).toEqual(['/films/:film']);
+    expect(rules?.[0]?.headers).toEqual([
+      {
+        key: 'Vercel-CDN-Cache-Control',
+        value: 'max-age=86400, stale-while-revalidate=86400',
+      },
+      { key: 'Vercel-Cache-Tag', value: 'films' },
+    ]);
+  });
+});

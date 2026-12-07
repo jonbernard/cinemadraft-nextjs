@@ -56,10 +56,13 @@ H=$(headers_of -A 'GPTBot/1.2' "$ORIGIN$FILM")
 S=$(status_of "$H")
 { [ "$S" = 403 ] && [ "$(header server "$H")" = cloudflare ]; } && ok=1 || ok=0
 check "GPTBot is 403 from Cloudflare" $ok "got: $S, server: $(header server "$H")"
+# Warm the CDN with a browser first, so the bot below is served what a browser
+# left there. og:image must be in <head> (before </head>), not appended to <body>.
+curl -s -o /dev/null -A 'Mozilla/5.0' "$ORIGIN$FILM"
 S=$(status_of "$(headers_of -A 'facebookexternalhit/1.1' "$ORIGIN$FILM")")
 BODY=$(curl -s -A 'facebookexternalhit/1.1' "$ORIGIN$FILM")
-{ [ "$S" = 200 ] && [[ $BODY == *og:image* ]]; } && ok=1 || ok=0
-check "facebookexternalhit is 200 with og:image" $ok "status $S"
+{ [ "$S" = 200 ] && [[ $BODY == *'</head>'* ]] && [[ ${BODY%%</head>*} == *og:image* ]]; } && ok=1 || ok=0
+check "facebookexternalhit is 200 with og:image before </head>" $ok "status $S"
 
 # iCal: a calendar client must get a calendar.
 H=$(headers_of "$ORIGIN$ICAL")

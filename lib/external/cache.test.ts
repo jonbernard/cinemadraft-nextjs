@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cached, cachedFromDb, clearCacheForTests, decode, encode } from './cache';
+const dangerouslyDeleteByTag = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@vercel/functions', async (importActual) => ({
+  ...(await importActual<typeof import('@vercel/functions')>()),
+  dangerouslyDeleteByTag,
+}));
+
+import {
+  cached,
+  cachedFromDb,
+  clearCacheForTests,
+  decode,
+  encode,
+  purgePublicCaches,
+} from './cache';
 
 /**
  * The metered-writes regression.
@@ -96,6 +109,40 @@ describe('cachedFromDb', () => {
     await cachedFromDb('on', produce);
     await cachedFromDb('on', produce);
     expect(produce).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('purgePublicCaches', () => {
+  beforeEach(() => dangerouslyDeleteByTag.mockClear());
+
+  it('purges the films CDN tag on Vercel', async () => {
+    vi.stubEnv('VERCEL', '1');
+    await purgePublicCaches();
+    expect(dangerouslyDeleteByTag).toHaveBeenCalledTimes(1);
+    expect(dangerouslyDeleteByTag).toHaveBeenCalledWith('films');
+    vi.unstubAllEnvs();
+  });
+
+  // A swallowed failure is a day of stale film pages with no trace.
+  it('rejects when the CDN purge fails', async () => {
+    vi.stubEnv('VERCEL', '1');
+    dangerouslyDeleteByTag.mockRejectedValueOnce(new Error('cdn down'));
+    await expect(purgePublicCaches()).rejects.toThrow('cdn down');
+    vi.unstubAllEnvs();
+  });
+
+  it('deletes immediately: no deadline option', async () => {
+    vi.stubEnv('VERCEL', '1');
+    await purgePublicCaches();
+    expect(dangerouslyDeleteByTag.mock.calls[0]).toEqual(['films']);
+    vi.unstubAllEnvs();
+  });
+
+  it('does not touch the CDN off Vercel', async () => {
+    vi.stubEnv('VERCEL', '');
+    await purgePublicCaches();
+    expect(dangerouslyDeleteByTag).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });
 });

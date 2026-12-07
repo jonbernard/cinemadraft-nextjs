@@ -27,6 +27,13 @@ import { getSeasonPhases } from '@/lib/services/season';
  * from it, so no `images` key belongs here — writing one would shadow the
  * route's own card with a URL nothing regenerates.
  */
+/**
+ * 🔴 Dynamic on purpose. It reads the points table and the season phases, and
+ * used to be dynamic only because the layout read the session; with that gone
+ * it would be prerendered once and never refreshed.
+ */
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'How it works',
   description:

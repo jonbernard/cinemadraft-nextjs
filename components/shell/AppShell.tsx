@@ -13,6 +13,7 @@ import { NotificationBell, type NotificationItem } from './NotificationBell';
 import { SearchOverlay } from './SearchOverlay';
 import { TabBar } from './TabBar';
 import { SearchIcon, TopBar } from './TopBar';
+import { useViewer } from './useViewer';
 
 /**
  * The application shell (D67, D75): a floating rail plus a content panel on
@@ -49,19 +50,10 @@ import { SearchIcon, TopBar } from './TopBar';
  * once (CSS decides which is visible), and identical names would make the
  * landmark list ambiguous for a screen reader.
  */
-export function AppShell({
-  isSignedIn,
-  isAdmin = false,
-  notifications = [],
-  unreadCount = 0,
-  children,
-}: {
-  isSignedIn: boolean;
-  isAdmin?: boolean;
-  notifications?: NotificationItem[];
-  unreadCount?: number;
-  children: ReactNode;
-}) {
+export function AppShell({ children }: { children: ReactNode }) {
+  const { status, isAdmin, notifications, unreadCount, refresh } = useViewer();
+  const isSignedIn = status === 'signed-in';
+  const isLoading = status === 'loading';
   const pathname = usePathname();
   // `useId` rather than a literal: a hard-coded id is a collision waiting for
   // the second instance of a component, and `aria-controls` has to point at
@@ -164,9 +156,16 @@ export function AppShell({
             first focusable element by DOM order. Above the strip, because the
             two never render at once — the strip is `xl`-only and this is
             `xl:hidden` — and this is the row a phone sees first. */}
-        <TopBar isSignedIn={isSignedIn} onSearch={openSearch} searchId={searchId} />
+        <TopBar
+          isSignedIn={isSignedIn}
+          isLoading={isLoading}
+          onSearch={openSearch}
+          searchId={searchId}
+        />
         <Strip
           isSignedIn={isSignedIn}
+          isLoading={isLoading}
+          onLogOut={refresh}
           isAdmin={isAdmin}
           notifications={notifications}
           unreadCount={unreadCount}
@@ -230,6 +229,8 @@ export function AppShell({
  */
 function Strip({
   isSignedIn,
+  isLoading,
+  onLogOut,
   isAdmin,
   notifications,
   unreadCount,
@@ -237,6 +238,8 @@ function Strip({
   searchId,
 }: {
   isSignedIn: boolean;
+  isLoading: boolean;
+  onLogOut: () => void;
   isAdmin: boolean;
   notifications: NotificationItem[];
   unreadCount: number;
@@ -269,7 +272,7 @@ function Strip({
         // its locator around it. Registering **is** the first step of starting
         // a league, which is why the label does not change — the act is the
         // same one, and `/auth/register` carries them onward.
-        href={isSignedIn ? '/leagues/new' : '/auth/register'}
+        href={isSignedIn || isLoading ? '/leagues/new' : '/auth/register'}
         className="border-border-rule text-text-primary hover:bg-bg-surface focus-visible:outline-accent-fill flex min-h-11 items-center gap-2 border px-4 text-sm focus-visible:outline-2"
       >
         <PlusIcon />
@@ -301,7 +304,11 @@ function Strip({
           </Link>
         ) : null}
         <ThemeToggle />
-        <AccountControl isSignedIn={isSignedIn} />
+        <AccountControl
+          isSignedIn={isSignedIn}
+          isLoading={isLoading}
+          onLogOut={onLogOut}
+        />
       </div>
     </div>
   );

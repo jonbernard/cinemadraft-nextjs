@@ -668,6 +668,7 @@ export async function refresh({
   baseUrl,
   secret,
   fetchImpl = fetch,
+  sleepImpl = (ms) => new Promise((done) => setTimeout(done, ms)),
 }) {
   if (!secret) {
     throw new Error(
@@ -675,17 +676,27 @@ export async function refresh({
     );
   }
 
-  const posted = await fetchImpl(`${baseUrl}/api/revalidate`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ secret, abbreviation }),
-  });
-  if (!posted.ok) {
-    throw new Error(
-      `/api/revalidate answered ${posted.status} — the cache was not cleared`,
-    );
-  }
-  const { revalidated } = await posted.json();
+  const purge = async () => {
+    const posted = await fetchImpl(`${baseUrl}/api/revalidate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ secret, abbreviation }),
+    });
+    if (!posted.ok) {
+      throw new Error(
+        `/api/revalidate answered ${posted.status} — the cache was not cleared`,
+      );
+    }
+    return posted.json();
+  };
+
+  const { revalidated } = await purge();
+  // 🔴 Twice, on purpose: a film page render that was already in flight during
+  // the first purge can store pre-write data on the CDN after it, and film pages
+  // are cached for a day. The second purge catches that render.
+  console.log('refresh: purged; purging again in 15 s to catch in-flight renders');
+  await sleepImpl(15000);
+  await purge();
 
   const page = await fetchImpl(`${baseUrl}/award-shows/${abbreviation}?year=${year}`);
   const html = await page.text();

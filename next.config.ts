@@ -28,6 +28,16 @@ import type { NextConfig } from 'next';
 const keepTestIds = process.env.KEEP_TEST_IDS === '1';
 
 const nextConfig: NextConfig = {
+  /**
+   * 🔴 Every User-Agent gets film metadata in `<head>`. By default Next streams
+   * metadata into `<body>` for browsers and blocks it into `<head>` only for
+   * its bot list, with no `Vary: User-Agent`, so the one HTML the CDN holds
+   * could be the browser variant handed to Slack or iMessage, whose unfurlers
+   * need `og:` tags in the head. a match-everything regex turns streaming off for everyone; film
+   * TTFB is unchanged because the page already awaits the same data.
+   */
+  htmlLimitedBots: /.*/,
+
   compiler: {
     // A regex rather than `true`: `true` also strips `data-test` and
     // `data-test-id`, and naming the one attribute the convention allows keeps
@@ -65,6 +75,39 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  /**
+   * Film pages render the same HTML for everyone, so Vercel's CDN holds them.
+   * `Vercel-CDN-Cache-Control` is read by the CDN only and stripped before the
+   * browser, so browsers still revalidate. Every database write purges the
+   * `films` tag (`purgePublicCaches`).
+   *
+   * 🔴 A day is safe because every write purges, and award entry (the only
+   * writer of public film-page data) purges twice, 15 s apart
+   * (`scripts/award-import.mjs` `refresh`), to catch a render that straddles
+   * the first purge and re-caches pre-write data. Writes made outside the app
+   * are covered by the note in AGENTS.md.
+   *
+   * 🔴 `/films/:film` is ONE segment. It does not match `/films` or
+   * `/films/<a>/<b>` (those reach the catch-all, which reads the session, and
+   * must never be cached for everyone), and it does not match
+   * `/films/<slug>/opengraph-image-…`: that goes through the proxy and gets no
+   * Vercel CDN header. Intended; Cloudflare already caches it for a day. Keep
+   * in step with the `films/<one segment>` skip in `proxy.ts`.
+   */
+  async headers() {
+    return [
+      {
+        source: '/films/:film',
+        headers: [
+          {
+            key: 'Vercel-CDN-Cache-Control',
+            value: 'max-age=86400, stale-while-revalidate=86400',
+          },
+          { key: 'Vercel-Cache-Tag', value: 'films' },
+        ],
+      },
+    ];
+  },
   /**
    * The old rules page, permanently (P18.T0, D101).
    *

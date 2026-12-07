@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { canonical, SITE_URL, TITLE_TEMPLATE } from '@/lib/seo';
+import { sessionHintScript } from '@/lib/session-hint';
 import { fontVariables } from '@/theme/fonts';
 import { Providers } from './providers';
 import './globals.css';
@@ -31,11 +32,21 @@ export const metadata: Metadata = {
  * `suppressHydrationWarning` is required, not cosmetic: `InitColorSchemeScript`
  * (see providers.tsx) stamps data-mui-color-scheme onto <html> before React
  * hydrates, so the server markup and the first client render legitimately
- * differ on this one element.
+ * differ on this one element. The session-hint script does the same with
+ * `data-session-hint`.
  */
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={fontVariables} suppressHydrationWarning>
+      <head>
+        {/* 🔴 Before first paint, in the shared HTML: marks `<html>` when a
+            session cookie exists so `globals.css` can hide the signed-out
+            account controls from a member (`useViewer` takes over after
+            hydration). No cookie, or no JavaScript: the signed-out shell
+            stands. No CSP exists to block it. */}
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: a constant string built from lib/session-hint.ts, no user input. */}
+        <script dangerouslySetInnerHTML={{ __html: sessionHintScript }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>

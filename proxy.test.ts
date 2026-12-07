@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -39,18 +40,33 @@ describe('proxy', () => {
     expect(clerkMiddleware).toHaveBeenCalledOnce();
   });
 
-  it('matches every route except Next internals and static files', async () => {
-    // Pinned verbatim because the matcher is shared by both branches, and
-    // because it is now the only thing this file decides. Narrow it and
-    // `clerkMiddleware` never runs for the paths it dropped — `currentUser()`
-    // throws "clerkMiddleware() was not run" there, so every page on them
-    // fails rather than opening, which is the right direction and still not a
-    // failure anybody wants to ship.
+  it('runs on everything except Next internals, static files and film page reads', async () => {
+    // Behavioural, through Next's own matcher: a film page read renders the same
+    // HTML for everyone (Task 9) and is CDN-cached, so Clerk's middleware must
+    // not run on it. It is still needed there for server actions (watch, review),
+    // which POST to the page URL with a `next-action` header.
+    const { config } = await import('./proxy');
+    const matches = (url: string, headers?: Record<string, string>) =>
+      unstable_doesMiddlewareMatch({ config, url, headers });
+
+    expect(matches('/films/arrival-329865')).toBe(false);
+    expect(matches('/films/arrival-329865', { 'next-action': 'abc' })).toBe(true);
+    expect(matches('/films')).toBe(true);
+    expect(matches('/films/a/b')).toBe(true);
+    expect(matches('/films/arrival-329865/opengraph-image-abc')).toBe(true);
+    expect(matches('/leagues')).toBe(true);
+    expect(matches('/api/films/329865/mine')).toBe(true);
+    expect(matches('/api/me')).toBe(true);
+    expect(matches('/_next/static/x.js')).toBe(false);
+  });
+
+  it('pins the matcher entries verbatim', async () => {
     const { config } = await import('./proxy');
 
     expect(config.matcher).toEqual([
-      '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+      '/((?!_next|films/[^/]+$|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
       '/(api|trpc)(.*)',
+      { source: '/films/:film', has: [{ type: 'header', key: 'next-action' }] },
     ]);
   });
 });

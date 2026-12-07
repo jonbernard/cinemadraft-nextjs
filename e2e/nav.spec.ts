@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { expect, type Page, test } from '@playwright/test';
 
 import { signInAs } from './support/session';
@@ -134,6 +136,21 @@ test.describe('navigation', () => {
   test.beforeAll(cleanup);
   test.afterAll(cleanup);
 
+  // 🔴 The signed-in member is per test, never a shared `${TAG}-…` row. Tests run
+  // fullyParallel across workers, and each worker's `cleanup` (beforeAll and
+  // afterAll) deletes every `${TAG}-%` user: with one shared email, a worker
+  // starting or finishing deleted the member from under another worker's run,
+  // and `/api/me` answered signed-out mid-test (the trace showed signed-in then
+  // signed-out with identical cookies). The `navuser` prefix is outside
+  // cleanup's `${TAG}-%` pattern; the test removes its own row.
+  let ownMember: string | null = null;
+  test.afterEach(async () => {
+    if (!ownMember) return;
+    const email = ownMember;
+    ownMember = null;
+    await withDb((query) => query('delete from users where email = $1', [email]));
+  });
+
   test('desktop shows the rail and hides the tab bar', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await page.goto('/');
@@ -258,7 +275,10 @@ test.describe('navigation', () => {
     page,
   }) => {
     for (const signedIn of [false, true]) {
-      if (signedIn) await signInAs(page, { email: `${TAG}-chrome@example.test` });
+      if (signedIn) {
+        ownMember = `e2e-navuser-${randomUUID()}@example.test`;
+        await signInAs(page, { email: ownMember });
+      }
       const account = signedIn
         ? { role: 'button' as const, name: 'Log out' }
         : { role: 'link' as const, name: 'Log in' };

@@ -377,6 +377,16 @@
   }
 }
 
+/* A browser with a session cookie (`lib/session-hint.ts`, stamped on <html> before
+ * first paint) must never paint the signed-out account controls. Visibility
+ * keeps their box, so the slot is the same-size neutral placeholder until
+ * `useViewer` resolves, and it is out of the tab order meanwhile. Unlayered for
+ * the same reason as the TV-mode rules below: it has to beat `utilities`
+ * without `!important` (D29). */
+html[data-session-hint] [data-signed-out-only] {
+  visibility: hidden;
+}
+
 /* TV mode (P14.T6). `?tv=1` puts `data-tv-mode` on the live page's root and
  * this hides the shell's chrome — the rail, the utility strip and the phone
  * tab bar — so a full-screen browser shows nothing but the room. It hides

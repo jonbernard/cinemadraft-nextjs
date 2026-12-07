@@ -24,9 +24,19 @@ import { compactUserButtonAppearance } from '@/theme/clerk';
  */
 export function AccountControl({
   isSignedIn,
+  isLoading = false,
+  onLogOut,
   compact = false,
 }: {
   isSignedIn: boolean;
+  /**
+   * The viewer is not known yet (`useViewer`). Renders an empty box of the
+   * control's own size: neither "Log in" nor an avatar, and no layout shift
+   * when the answer lands.
+   */
+  isLoading?: boolean;
+  /** Called once the plain log-out action resolves (Clerk's own menu navigates, which `useViewer` sees). */
+  onLogOut?: () => void;
   /**
    * A 44px icon square instead of the strip's bordered button.
    *
@@ -43,9 +53,24 @@ export function AccountControl({
   const skin =
     'text-text-primary hover:bg-bg-surface focus-visible:outline-accent-fill focus-visible:outline-2';
 
+  if (isLoading) {
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="account-loading"
+        className={cn(box, compact ? '' : 'min-w-18', 'invisible')}
+      />
+    );
+  }
+
   if (!isSignedIn) {
     return (
-      <Link prefetch={false} href="/auth/login" className={cn(box, skin)}>
+      <Link
+        prefetch={false}
+        href="/auth/login"
+        data-signed-out-only
+        className={cn(box, skin)}
+      >
         {compact ? (
           <>
             <PersonIcon />
@@ -60,7 +85,12 @@ export function AccountControl({
 
   if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
     return (
-      <form action={logOutOfTestSession}>
+      <form
+        action={async () => {
+          await logOutOfTestSession();
+          onLogOut?.();
+        }}
+      >
         <button type="submit" className={cn(box, skin)}>
           {compact ? (
             <>

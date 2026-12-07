@@ -1,6 +1,6 @@
 import type { ListStatus } from '@/generated/prisma/enums';
 import type { ListModel } from '@/generated/prisma/models';
-import { db } from '@/lib/db';
+import { db, writeTransaction } from '@/lib/db';
 import { NotFoundError } from '@/lib/errors';
 
 /**
@@ -152,7 +152,7 @@ export const listRepository = {
   ): Promise<void> {
     if (entryIds.length === 0) return;
     const now = new Date();
-    await db.$transaction(
+    await writeTransaction(
       entryIds.map((id, index) =>
         db.list.updateMany({
           where: { id, userId, year },

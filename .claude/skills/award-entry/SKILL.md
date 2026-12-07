@@ -138,7 +138,8 @@ every show — ask which one.
    dates and what is entered — `lib/services/entry-status.ts`.)
    `refresh` is not optional. It is the only thing that clears the cache the
    server actions clear, and it fails loudly if the nominees are not actually
-   on the live page.
+   on the live page. It purges twice, about 15 s apart, to catch a film-page
+   render that was in flight during the first purge, so it takes ~15 s.
 
 ## The year
 

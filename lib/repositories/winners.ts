@@ -1,5 +1,5 @@
 import type { WinnerModel } from '@/generated/prisma/models';
-import { db } from '@/lib/db';
+import { db, writeTransaction } from '@/lib/db';
 import { NotFoundError } from '@/lib/errors';
 
 /**
@@ -219,7 +219,7 @@ export const winnerRepository = {
     nominationId: number;
   }): Promise<Winner> {
     const now = new Date();
-    const [, created] = await db.$transaction([
+    const [, created] = await writeTransaction([
       db.winner.deleteMany({
         where: { awardId: BigInt(input.awardId), year: input.year },
       }),

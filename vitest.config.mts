@@ -1,8 +1,13 @@
-import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { globSync, readFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+
+import {
+  resolveSpecifier as resolveFirstParty,
+  valueImports,
+} from './test/import-graph.mts';
 
 const root = import.meta.dirname;
 
@@ -18,47 +23,10 @@ export const EXCLUDE = [
 ];
 
 const DB_CLIENT = resolve(root, 'lib/db.ts');
-const IMPORT = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g;
-const TYPE_ONLY = /\b(?:import|export)\s+type\s[\s\S]*?from\s*['"]([^'"]+)['"]/g;
 const MOCK_WITH_FACTORY = /\bvi\.(?:mock|doMock)\(\s*['"]([^'"]+)['"]\s*,/g;
 
-/** First-party specifiers only — a bare package name can never reach `lib/db`. */
-function resolveSpecifier(specifier: string, from: string): string | null {
-  let base: string;
-  if (specifier.startsWith('@/')) base = resolve(root, specifier.slice(2));
-  else if (specifier.startsWith('.')) base = resolve(dirname(from), specifier);
-  else return null;
-
-  const extensions = [
-    '',
-    '.ts',
-    '.tsx',
-    '.mts',
-    '.mjs',
-    '.js',
-    '/index.ts',
-    '/index.tsx',
-  ];
-  for (const extension of extensions) {
-    const candidate = base + extension;
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
-  }
-  return null;
-}
-
-function valueImports(file: string): string[] {
-  const source = readFileSync(file, 'utf8');
-  // `import type` is erased before the module ever runs, so it reaches nothing.
-  const typeOnly = new Set([...source.matchAll(TYPE_ONLY)].map((m) => m[1]));
-  const out: string[] = [];
-  for (const match of source.matchAll(IMPORT)) {
-    const specifier = match[1] ?? match[2];
-    if (typeOnly.has(specifier)) continue;
-    const resolved = resolveSpecifier(specifier, file);
-    if (resolved) out.push(resolved);
-  }
-  return out;
-}
+const resolveSpecifier = (specifier: string, from: string) =>
+  resolveFirstParty(root, specifier, from);
 
 /** Modules the test replaces outright, so the real one — and its imports — never load. */
 function mockedModules(testFile: string): Set<string> {
@@ -83,7 +51,7 @@ function reachesDbClient(testFile: string): boolean {
     if (file === DB_CLIENT) return true;
     if (seen.has(file)) continue;
     seen.add(file);
-    queue.push(...valueImports(file));
+    queue.push(...valueImports(root, file));
   }
   return false;
 }
