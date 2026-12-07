@@ -202,7 +202,69 @@ async function cleanupLeagues() {
  * `e2e/global-teardown.ts` removes them after every worker is done.
  */
 
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } });
+
+  test('a signed-out visitor still sees the way in', async ({ page }) => {
+    // The shell's HTML is shared, so what it paints with no script at all is
+    // the signed-out shell. The only thing that may hide it is the inline
+    // script, and that needs JavaScript and a session cookie.
+    await page.goto('/how-it-works');
+
+    await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+  });
+});
+
 test.describe('signed-in surfaces', () => {
+  test('signing out changes the shell without a reload', async ({ page }) => {
+    await signInAs(page, { email: `${TAG}-signout@example.test` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/how-it-works');
+    await expect(page.getByRole('button', { name: /^Notifications/ })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log out' }).click();
+
+    await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Notifications/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+  });
+
+  for (const [name, viewport] of [
+    ['desktop', { width: 1280, height: 800 }],
+    ['mobile', { width: 390, height: 844 }],
+  ] as const) {
+    test(`a member's shell never shows "Log in" while it learns who they are (${name})`, async ({
+      page,
+    }) => {
+      await signInAs(page, { email: `${TAG}-shell-${name}@example.test` });
+      await page.setViewportSize(viewport);
+      // 🔴 Polled from before the first paint, not asserted at the end: the
+      // defect is a flash, and a check after `networkidle` cannot see one.
+      await page.addInitScript(() => {
+        const w = window as unknown as { sawLogIn: boolean };
+        w.sawLogIn = false;
+        const look = () => {
+          for (const link of document.querySelectorAll('a[href="/auth/login"]')) {
+            // `checkVisibility`, not `offsetParent`: the pre-hydration hide is
+            // `visibility: hidden`, which leaves an offsetParent in place.
+            if ((link as HTMLElement).checkVisibility({ visibilityProperty: true }))
+              w.sawLogIn = true;
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+
+      await page.goto('/how-it-works');
+      await page.waitForLoadState('networkidle');
+
+      await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+      expect(
+        await page.evaluate(() => (window as unknown as { sawLogIn: boolean }).sawLogIn),
+      ).toBe(false);
+    });
+  }
+
   test('the season cannot be changed without confirming', async ({ page }) => {
     // 🔴 This test never accepts a confirmation, so it never writes the flag.
     // The scratch account is promoted to admin rather than skipping — a

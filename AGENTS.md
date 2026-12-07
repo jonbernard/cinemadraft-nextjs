@@ -198,6 +198,7 @@ Adding or upgrading a dependency: run `npm install <pkg>` normally so `package.j
 
 - **To watch the e2e suite rather than read it**, run it with a temporary config that extends `playwright.config.mts` with `use: { video: 'on' }`, `workers: 1` and an `outputDir` outside the repo, then open the HTML report. One worker matters: parallel workers interleave recordings from different tests. Phase 19 makes this a first-class script with paced, captioned journeys.
 
+- **Purge film pages after any write to production made outside the app** (direct SQL, `scripts/upload-award-logos.mjs`): film pages sit on Vercel's CDN for up to a day and only in-app writes purge them. Run `npx -y vercel@68.7.0 cache invalidate --tag films --scope jon-bernard`, or POST `/api/revalidate` with the secret.
 - **`fixtures/` is generated** by `scripts/scrub-fixtures.mjs` from the gitignored raw capture in `.local/`. Never hand-edit it, and never let a formatter touch it — the scrubber asserts byte-identical output on re-run.
 - **Award nominations and winners are entered by the `award-entry` skill**, not
   by hand through the admin UI. It drives `scripts/award-import.mjs`, which is

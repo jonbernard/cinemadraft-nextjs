@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export const TEST_SESSION_COOKIE = '__cinemadraft_test_session';
+/** Readable twin of the session cookie, for `lib/session-hint.ts`; the server never reads it. */
+export const TEST_HINT_COOKIE = '__cinemadraft_test_hint';
 
 /** A test run is hours, not days. Shorter than any real session on purpose. */
 const LIFETIME_MS = 24 * 60 * 60 * 1000;

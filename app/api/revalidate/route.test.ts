@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // behaviour under test, so it is recorded rather than performed.
 const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock('next/cache', () => ({ revalidatePath }));
+const dangerouslyDeleteByTag = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@vercel/functions', async (importActual) => ({
+  ...(await importActual<typeof import('@vercel/functions')>()),
+  dangerouslyDeleteByTag,
+}));
 
 import { cachedFromDb, clearCacheForTests } from '@/lib/external/cache';
 
@@ -18,6 +23,7 @@ function request(body: unknown): Request {
 
 beforeEach(() => {
   revalidatePath.mockClear();
+  dangerouslyDeleteByTag.mockClear();
   process.env.REVALIDATE_SECRET = 'correct-horse-battery-staple';
 });
 
@@ -54,6 +60,44 @@ describe('POST /api/revalidate', () => {
 
       await cachedFromDb('revalidate-probe', produce);
       expect(produce).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('purges the films CDN tag', async () => {
+    vi.stubEnv('VERCEL', '1');
+    try {
+      await POST(
+        request({ secret: 'correct-horse-battery-staple', abbreviation: 'dga' }),
+      );
+      expect(dangerouslyDeleteByTag).toHaveBeenCalledWith('films');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('answers 502 when the CDN purge fails, so the import script notices', async () => {
+    vi.stubEnv('VERCEL', '1');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    dangerouslyDeleteByTag.mockRejectedValueOnce(new Error('cdn down'));
+    try {
+      const response = await POST(
+        request({ secret: 'correct-horse-battery-staple', abbreviation: 'dga' }),
+      );
+      expect(response.status).toBe(502);
+      expect(error).toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('purges nothing for a wrong secret', async () => {
+    vi.stubEnv('VERCEL', '1');
+    try {
+      await POST(request({ secret: 'wrong', abbreviation: 'dga' }));
+      expect(dangerouslyDeleteByTag).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }

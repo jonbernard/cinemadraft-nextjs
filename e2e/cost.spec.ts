@@ -16,8 +16,8 @@ import { expect, type Page, test } from '@playwright/test';
  */
 const LA_LA_LAND = '313369';
 
-/** Load a page, scroll to its end, give late viewport-triggered prefetches time to land. */
-async function rscRequestsAfterLoading(page: Page, path: string): Promise<string[]> {
+/** Load a page, scroll to its end, give late viewport-triggered requests time to land. */
+async function requestsAfterLoading(page: Page, path: string): Promise<string[]> {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
 
@@ -37,8 +37,13 @@ async function rscRequestsAfterLoading(page: Page, path: string): Promise<string
   // Guard the guard: the page really loaded, so an empty list is not an empty
   // capture.
   expect(requests.some((url) => new URL(url).pathname === path)).toBe(true);
-  return requests.filter((url) => new URL(url).searchParams.has('_rsc'));
+  return requests;
 }
+
+const rscRequestsAfterLoading = async (page: Page, path: string) =>
+  (await requestsAfterLoading(page, path)).filter((url) =>
+    new URL(url).searchParams.has('_rsc'),
+  );
 
 // Two shells render, one per breakpoint (rail vs tab bar), and a hidden link
 // does not prefetch, so each viewport only exercises its own.
@@ -54,8 +59,36 @@ for (const [name, viewport] of [
       expect(await rscRequestsAfterLoading(page, `/films/${LA_LA_LAND}`)).toEqual([]);
     });
 
+    // The member's own watched mark and review load from `/api/films/…/mine`,
+    // and only a browser with a session asks.
+    test('a signed-out film page never asks for a member’s film data', async ({
+      page,
+    }) => {
+      test.skip(!process.env.TMDB_API_KEY, 'TMDB_API_KEY not configured');
+      const asked = (await requestsAfterLoading(page, `/films/${LA_LA_LAND}`)).filter(
+        (url) => new URL(url).pathname.startsWith('/api/films/'),
+      );
+      expect(asked).toEqual([]);
+    });
+
     test('a signed-out rulebook page fetches no other route', async ({ page }) => {
       expect(await rscRequestsAfterLoading(page, '/how-it-works')).toEqual([]);
     });
+
+    // The shell learns who is signed in from `/api/me`, and only a browser
+    // with a session cookie asks. A visitor with none (every scraper) must not
+    // cost a function run for it.
+    for (const [label, path, needsTmdb] of [
+      ['film', `/films/${LA_LA_LAND}`, true],
+      ['rulebook', '/how-it-works', false],
+    ] as const) {
+      test(`a signed-out ${label} page never asks who is signed in`, async ({ page }) => {
+        test.skip(needsTmdb && !process.env.TMDB_API_KEY, 'TMDB_API_KEY not configured');
+        const asked = (await requestsAfterLoading(page, path)).filter(
+          (url) => new URL(url).pathname === '/api/me',
+        );
+        expect(asked).toEqual([]);
+      });
+    }
   });
 }

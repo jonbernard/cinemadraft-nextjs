@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 
-import { signTestSession, TEST_SESSION_COOKIE } from '../../lib/test-auth';
+import {
+  signTestSession,
+  TEST_HINT_COOKIE,
+  TEST_SESSION_COOKIE,
+} from '../../lib/test-auth';
 
 /**
  * Seed a user and put a signed test session in the browser's cookie jar.
@@ -30,7 +34,18 @@ export async function signInAs(
 ): Promise<number> {
   const id = await upsertUser(user);
 
+  // The session cookie may be httpOnly, which the page's own script cannot
+  // read, so `useViewer`'s hint (`lib/session-hint.ts`) comes from a second,
+  // readable cookie. The server never looks at it.
+  const url = `http://localhost:${process.env.E2E_PORT ?? '3000'}`;
   await page.context().addCookies([
+    {
+      name: TEST_HINT_COOKIE,
+      value: '1',
+      url,
+      httpOnly: false,
+      sameSite: 'Lax',
+    },
     {
       name: TEST_SESSION_COOKIE,
       value: signTestSession(id),
@@ -39,7 +54,7 @@ export async function signInAs(
       // every spec that signs anybody in rather than one. The url already
       // implies domain `localhost` and path `/`, which is what this needs.
       // The port follows `E2E_PORT`, as the server's does (playwright.config.mts).
-      url: `http://localhost:${process.env.E2E_PORT ?? '3000'}`,
+      url,
       httpOnly: true,
       sameSite: 'Lax',
     },

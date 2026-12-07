@@ -176,11 +176,11 @@ Starts once Task 7 step 1 is all PASS.
 
 **Interfaces:**
 - Produces: `FILMS_TAG = 'films'` and `purgePublicCaches(): Promise<void>` in `lib/external/cache.ts`. When `dbCacheEnabled()`, it runs `expireCached(DB_TAG)` and `invalidateByTag(FILMS_TAG)` (from `@vercel/functions`). Otherwise it runs `expireCached(DB_TAG)` only.
-- `next.config.ts` `headers()` adds, for `source: '/films/:path*'`: `Vercel-CDN-Cache-Control: max-age=86400, stale-while-revalidate=86400` and `Vercel-Cache-Tag: films`.
+- `next.config.ts` `headers()` adds, for `source: '/films/:film'` (one segment): `Vercel-CDN-Cache-Control: max-age=86400, stale-while-revalidate=86400` and `Vercel-Cache-Tag: films`.
 - `lib/db.ts`'s write hook and `POST /api/revalidate` call `purgePublicCaches()` in place of `expireCached(DB_TAG)`.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `next.config.test.ts`: `await nextConfig.headers()` contains an entry with `source: '/films/:path*'` carrying both headers above, exactly.
+  - `next.config.test.ts`: `await nextConfig.headers()` contains an entry with `source: '/films/:film'` carrying both headers above, exactly.
   - `cache.test.ts`: with `VERCEL=1` and `@vercel/functions` mocked, `purgePublicCaches()` calls `invalidateByTag('films')` once; with `VERCEL` unset it does not.
   - The existing write-hook tests ("model and raw writes purge, reads do not"): extend so a model write and a `$executeRaw` each call `purgePublicCaches`, and a read does not.
   - The revalidate route test: a valid request calls `purgePublicCaches`.
@@ -195,7 +195,7 @@ Starts once Task 7 step 1 is all PASS.
 - Modify: `proxy.ts` (`config.matcher`), `proxy.test.ts`
 
 **Interfaces:**
-- Produces: `config.matcher` = the existing general pattern with `films/` added to its negative lookahead (`/((?!_next|films/|[^?]*\.(?:…)).*)`), the existing `'/(api|trpc)(.*)'`, and `{ source: '/films/:path*', has: [{ type: 'header', key: 'next-action' }] }`.
+- Produces: `config.matcher` = the existing general pattern with `films/<one segment>` added to its negative lookahead (`/((?!_next|films/[^/]+$|[^?]*\.(?:…)).*)`), the existing `'/(api|trpc)(.*)'`, and `{ source: '/films/:film', has: [{ type: 'header', key: 'next-action' }] }`.
 
 - [ ] **Step 1: Write the failing test** in `proxy.test.ts`, using `unstable_doesProxyMatch` from `next/experimental/testing/server`: `/films/arrival-329865` → false; the same URL with header `next-action: abc` → true; `/films` → true; `/leagues` → true; `/api/films/329865/mine` → true; `/api/me` → true.
 - [ ] **Step 2:** Run it. Expected: FAIL on the first case.
@@ -209,6 +209,7 @@ Starts once Task 7 step 1 is all PASS.
 - [ ] **Step 2:** `npm run verify`, then the full e2e suite in CI shape. Expected: green.
 - [ ] **Step 3:** PR into `dev` titled `Phase 1b: film pages cache on Vercel`. CI green. **OWNER** merges into `dev`.
 - [ ] **Step 4:** On the `dev` deployment (use the `vercel:access-protected-vercel-deployment` skill if it answers 401): request a film page twice. Expected: second response `x-vercel-cache: HIT`. Then `npx -y vercel@68.7.0 cache invalidate --tag films --scope jon-bernard` (OWNER approves), request again. Expected: not `HIT` (`STALE` or `MISS`). If the first expectation fails, the tag or header did not attach through `next.config.ts`: move the tag to `addCacheTag('films')` inside the page, and stop to tell the owner before trying anything else.
+- [ ] **Step 4a: the in-app purge.** `purgePublicCaches` is mocked in every unit test, and a missing purge context resolves as a silent no-op, so the CLI purge above does not prove app code can purge. Request a film page until `x-vercel-cache: HIT`. **OWNER** provides the secret or runs: `POST /api/revalidate` with body `{"secret":…,"abbreviation":…}` (the call `award-import refresh` makes). Request the film page again. Expected: `MISS`, not `HIT` or `STALE`. If it is still `HIT`, the purge did nothing: stop and tell the owner.
 - [ ] **Step 5: OWNER:** merge `dev` → `main` (merge commit). Run `bash scripts/check-edge.sh …` against production. Expected: all PASS, and the `__session` cookie line still never `HIT`.
 - [ ] **Step 6:** Sign in on production in a browser (OWNER): avatar appears, no "Sign in" flash; mark a film watched; reload; it stays watched.
 

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+import { forgetFilm, withDb } from './journeys/support/scratch';
 import { skipWithoutRestoredCorpus } from './support/corpus';
+import { signInAs } from './support/session';
 
 /**
  * The film page, in a real browser.
@@ -394,5 +396,173 @@ test.describe('a film that does not exist', () => {
       const response = await request.get(`/films/${id}`, { maxRedirects: 0 });
       expect(response.status(), `/films/${id}`).toBe(404);
     }
+  });
+});
+
+/**
+ * The film page is cached for everyone, so what a member sees of their own
+ * (watched, their review) must arrive in the browser, not in the HTML.
+ *
+ * Real La La Land, plus a scratch member with a watched mark and a review on
+ * it. The `movies` row is created only if the corpus lacks it, and everything
+ * written here is removed afterwards.
+ */
+const TAG = 'e2e-filmviewer';
+const MEMBER = `${TAG}-member@example.test`;
+const SECRET_REVIEW = `${TAG} words only their writer may read`;
+
+test.describe('a film page for a signed-in member', () => {
+  test.skip(!hasTmdb, 'TMDB_API_KEY not configured');
+  // One member, one film row: the two tests share what the first one seeds.
+  test.describe.configure({ mode: 'serial' });
+
+  let createdMovie = false;
+
+  async function movieId(): Promise<number> {
+    return withDb(async (query) => {
+      const rows = (await query('select id from movies where tmdb_id = $1', [
+        LA_LA_LAND,
+      ])) as { id: number }[];
+      const id = rows[0]?.id;
+      if (id == null) throw new Error('no movies row');
+      return id;
+    });
+  }
+
+  async function wipe() {
+    await withDb(async (query) => {
+      await query(
+        `delete from reviews where user_id in (select id from users where email like $1)`,
+        [`${TAG}-%@example.test`],
+      );
+      await query(
+        `delete from watchlists where user_id in (select id from users where email like $1)`,
+        [`${TAG}-%@example.test`],
+      );
+      await query('delete from users where email like $1', [`${TAG}-%@example.test`]);
+    });
+    if (createdMovie) await forgetFilm(LA_LA_LAND);
+  }
+
+  test.beforeAll(async () => {
+    await wipe();
+    createdMovie = await withDb(async (query) => {
+      const held = (await query('select 1 from movies where tmdb_id = $1', [
+        LA_LA_LAND,
+      ])) as unknown[];
+      if (held.length > 0) return false;
+      await query(
+        `insert into movies (title, sort_title, tmdb_id, created_at, updated_at)
+           values ('La La Land', 'La La Land', $1, now(), now())`,
+        [LA_LA_LAND],
+      );
+      return true;
+    });
+  });
+
+  test.afterAll(wipe);
+
+  test('the HTML is the same for a stranger and a member, and holds nothing of theirs', async ({
+    page,
+    request,
+  }) => {
+    const userId = await signInAs(page, { email: MEMBER, firstName: 'Viewer' });
+    const id = await movieId();
+    await withDb(async (query) => {
+      await query(
+        `insert into watchlists (user_id, movie_id, created_at, updated_at)
+           values ($1, $2, now(), now())`,
+        [userId, id],
+      );
+      await query(
+        `insert into reviews (user_id, movie_id, rating, review, created_at, updated_at)
+           values ($1, $2, 4, $3, now(), now())`,
+        [userId, id, SECRET_REVIEW],
+      );
+    });
+
+    // 🔴 Two requests for the same page never stream the same bytes: Next
+    // numbers its flight chunks and module references in the order they
+    // resolve, so `$L26` is `$L27` on the next request. Compare the markup
+    // with the flight scripts removed, and the flight payload with those
+    // numbers erased, line-sorted. Content and structure still have to match.
+    const canon = (html: string) => {
+      const flight = [
+        ...html.matchAll(/self\.__next_f\.push\(\[1,"(.*?)"\]\)<\/script>/gs),
+      ]
+        .map((match) => match[1])
+        .join('')
+        .replace(/\\n/g, '\n')
+        .replace(/\$L?[0-9a-f]+\b/g, '$')
+        .replace(/^[0-9a-f]+:/gm, '')
+        .split('\n')
+        .sort();
+      const markup = html
+        .replace(/<script>self\.__next_f\.push.*?<\/script>/gs, '')
+        .replace(/ nonce="[^"]*"/g, '');
+      return { markup, flight };
+    };
+    const path = `/films/${LA_LA_LAND}`;
+    const stranger = await (await request.get(path)).text();
+    const member = await (await page.context().request.get(path)).text();
+
+    // Guard the guard: the member really is signed in as far as the server is
+    // concerned, so equal bodies are not two signed-out renders.
+    const mine = await page.context().request.get(`/api/films/${LA_LA_LAND}/mine`);
+    expect(await mine.json()).toMatchObject({ isSignedIn: true, watched: true });
+
+    expect(stranger).toContain('La La Land');
+    expect(member).not.toContain(SECRET_REVIEW);
+    expect(stranger).not.toContain(SECRET_REVIEW);
+    // Erasing ids and sorting could hide a difference that is only in how many
+    // lines there are, so say it outright, and say what must not appear at all.
+    expect(canon(member).flight).toHaveLength(canon(stranger).flight.length);
+    for (const body of [member, stranger]) {
+      expect(body).not.toContain(MEMBER);
+      expect(body).not.toContain(`"userId":${userId}`);
+    }
+    expect(canon(member)).toEqual(canon(stranger));
+  });
+
+  test('marking it watched and writing a review show at once, and last', async ({
+    page,
+  }) => {
+    await signInAs(page, { email: MEMBER, firstName: 'Viewer' });
+    await withDb(async (query) => {
+      await query(
+        `delete from reviews where user_id in (select id from users where email = $1)`,
+        [MEMBER],
+      );
+      await query(
+        `delete from watchlists where user_id in (select id from users where email = $1)`,
+        [MEMBER],
+      );
+    });
+
+    await page.goto(`/films/${LA_LA_LAND}`);
+    const toggle = page.getByTestId(`watched-toggle-${LA_LA_LAND}`);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('heading', { name: 'Your review' })).toBeVisible();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByText('Write a review').click();
+    await page.getByLabel('Your review of La La Land').fill(SECRET_REVIEW);
+    await page.getByRole('button', { name: 'Save review' }).click();
+    // The read-back card, a paragraph rather than the textarea that holds the
+    // same words — and no reload since the click.
+    const card = page.locator('p', { hasText: SECRET_REVIEW });
+    await expect(card).toBeVisible();
+    await expect(page.getByText('Edit your review')).toBeVisible();
+
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(card).toBeVisible();
+
+    await page.getByText('Edit your review').click();
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByText('Write a review')).toBeVisible();
   });
 });

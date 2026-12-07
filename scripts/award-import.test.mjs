@@ -925,10 +925,12 @@ describe('refresh', () => {
       baseUrl: 'https://cinemadraft.com',
       secret: 's3cret',
       fetchImpl,
+      sleepImpl: async () => {},
     });
 
     expect(JSON.parse(calls[0].init.body).secret).toBe('s3cret');
-    expect(calls[1].url).toBe('https://cinemadraft.com/award-shows/dga?year=2025');
+    expect(calls[1].url).toBe('https://cinemadraft.com/api/revalidate');
+    expect(calls[2].url).toBe('https://cinemadraft.com/award-shows/dga?year=2025');
     expect(result.missing).toEqual([]);
   });
 
@@ -959,8 +961,52 @@ describe('refresh', () => {
       baseUrl: 'https://cinemadraft.com',
       secret: 's3cret',
       fetchImpl,
+      sleepImpl: async () => {},
     });
     expect(result.missing).toEqual(['Sinners']);
+  });
+
+  // 🔴 A render in flight during the first purge can re-cache old data; the
+  // second purge, after a wait, is what catches it.
+  it('purges twice, waiting 15 s between, and fails if the second purge fails', async () => {
+    const waits = [];
+    let purges = 0;
+    const make = (failOn) => async (url) => {
+      if (!String(url).endsWith('/api/revalidate')) {
+        return {
+          ok: true,
+          status: 200,
+          async text() {
+            return '';
+          },
+        };
+      }
+      purges += 1;
+      return {
+        ok: purges !== failOn,
+        status: purges === failOn ? 502 : 200,
+        async json() {
+          return { revalidated: [] };
+        },
+      };
+    };
+    const args = {
+      abbreviation: 'dga',
+      year: 2025,
+      titles: [],
+      baseUrl: 'https://cinemadraft.com',
+      secret: 's3cret',
+      sleepImpl: async (ms) => {
+        waits.push(ms);
+      },
+    };
+
+    await refresh({ ...args, fetchImpl: make(0) });
+    expect(purges).toBe(2);
+    expect(waits).toEqual([15000]);
+
+    purges = 0;
+    await expect(refresh({ ...args, fetchImpl: make(2) })).rejects.toThrow(/502/);
   });
 
   it('throws rather than silently skipping the clear when no secret is set', async () => {

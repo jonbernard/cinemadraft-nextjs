@@ -2,7 +2,7 @@ import { PrismaNeon } from '@prisma/adapter-neon';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 import { PrismaClient } from '@/generated/prisma/client';
-import { DB_TAG, dbCacheEnabled, expireCached } from '@/lib/external/cache';
+import { dbCacheEnabled, purgePublicCaches } from '@/lib/external/cache';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -73,7 +73,24 @@ const WRITES = new Set([
 ]);
 
 /**
- * Expire the public-read cache (`cachedFromDb`) after every write.
+ * `purgePublicCaches`, for after a write that has already committed: a failed
+ * purge is logged and never thrown, because failing the member's action would
+ * not undo the write.
+ */
+async function purgeLogged(context: string): Promise<void> {
+  try {
+    await purgePublicCaches();
+  } catch (error) {
+    console.error(
+      `[cache] purge failed after ${context}; film pages may be stale`,
+      error,
+    );
+  }
+}
+
+/**
+ * Expire the public-read cache (`cachedFromDb`) and the CDN's film pages
+ * (`purgePublicCaches`) after every write.
  *
  * 🔴 **One choke point, not one call per action.** Every write in the app —
  * 38 server actions, the Clerk webhook, the route handlers — goes through this
@@ -84,18 +101,22 @@ const WRITES = new Set([
  * After the write resolves, so a reader that misses cannot refill the cache
  * from the row as it was before.
  *
- * ponytail: inside an interactive or batch `$transaction` (available-years,
- * drafts, draft-picks, winners) "resolved" is before COMMIT, so a public read
- * landing in that gap can cache the pre-transaction row until the next write
- * or the hour's TTL. Upgrade path: purge again after those `$transaction`
- * calls return, if a stale public page is ever seen.
+ * Inside a `$transaction` "resolved" is before COMMIT, so a public read in
+ * that gap could cache the pre-transaction page — on the CDN, for a day. Every
+ * transaction goes through `writeTransaction`, which purges again after COMMIT
+ * (`scripts/layering.sh` forbids a raw `db.$transaction(`).
+ *
+ * ponytail: every write purges every film page. Upgrade path: purge only on
+ * scoring tables if writes ever outnumber film views.
  */
 function withCachePurge(base: PrismaClient) {
   return base.$extends({
     query: {
-      async $allOperations({ operation, args, query }) {
+      async $allOperations({ model, operation, args, query }) {
         const result = await query(args);
-        if (WRITES.has(operation) && dbCacheEnabled()) await expireCached(DB_TAG);
+        if (WRITES.has(operation) && dbCacheEnabled()) {
+          await purgeLogged(`${model ?? 'raw'}.${operation}`);
+        }
         return result;
       },
     },
@@ -105,6 +126,25 @@ function withCachePurge(base: PrismaClient) {
 const base = globalForPrisma.prismaBase ?? createClient();
 
 export const db = globalForPrisma.prisma ?? withCachePurge(base);
+
+/**
+ * `db.$transaction`, then a purge that runs after COMMIT. Same overloads: an
+ * interactive callback or a batch array, with the same options.
+ *
+ * 🔴 The only way a repository may open a transaction. The hook's per-operation
+ * purge fires before COMMIT, so a reader landing in that gap can refill the
+ * cache with the old row; this purge cannot be beaten that way.
+ */
+export const writeTransaction: typeof db.$transaction = (async (
+  ...args: unknown[]
+): Promise<unknown> => {
+  const run = db.$transaction.bind(db) as unknown as (
+    ...a: unknown[]
+  ) => Promise<unknown>;
+  const result = await run(...args);
+  if (dbCacheEnabled()) await purgeLogged('$transaction');
+  return result;
+}) as typeof db.$transaction;
 
 /**
  * The unextended client, for `test/query-count.ts` only: an extended client

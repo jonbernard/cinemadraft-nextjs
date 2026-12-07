@@ -1,4 +1,4 @@
-import { getCache } from '@vercel/functions';
+import { dangerouslyDeleteByTag, getCache } from '@vercel/functions';
 
 /**
  * A read-through cache for third-party responses and for public reads of our
@@ -174,6 +174,34 @@ const DB_TTL_SECONDS = 3600;
  */
 export function dbCacheEnabled(): boolean {
   return process.env.VERCEL === '1';
+}
+
+/**
+ * The CDN tag `next.config.ts` puts on `/films/*`. Film pages are cached on
+ * Vercel's CDN for a day and every write purges them.
+ */
+export const FILMS_TAG = 'films';
+
+/**
+ * Everything a write must purge: the public-read cache, and on Vercel the
+ * CDN's copy of every film page.
+ *
+ * 🔴 **Deletes, does not invalidate.** `invalidateByTag` marks the entry stale
+ * and serves it once more while a background render refreshes it, so the first
+ * visitor after a write sees the page from before it — and on this site that
+ * visitor is usually the member who just made the change. `dangerouslyDeleteByTag`
+ * with no options deletes immediately (deadline 0): the same one render, but
+ * nobody is shown the old page.
+ *
+ * 🔴 **A CDN purge failure rejects.** Swallowing it would leave film pages
+ * stale for a day with no trace. The callers decide what a failure means:
+ * the db write hook and `writeTransaction` log it (the write has committed),
+ * `/api/revalidate` answers 502 so the award-import script notices.
+ */
+export async function purgePublicCaches(): Promise<void> {
+  await expireCached(DB_TAG);
+  if (!dbCacheEnabled()) return;
+  await dangerouslyDeleteByTag(FILMS_TAG);
 }
 
 /**
