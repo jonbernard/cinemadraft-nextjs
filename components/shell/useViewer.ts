@@ -21,7 +21,28 @@ const SIGNED_OUT: Me = {
   unreadCount: 0,
 };
 
-const noSubscription = () => () => {};
+/** Fired when something other than navigation may have changed the session cookie. */
+export const SESSION_CHANGED = 'cinemadraft:session-changed';
+
+const subscribeToSession = (onChange: () => void) => {
+  window.addEventListener(SESSION_CHANGED, onChange);
+  return () => window.removeEventListener(SESSION_CHANGED, onChange);
+};
+
+/**
+ * Does the browser look signed in? Re-read on every render, on route changes
+ * (`usePathname`) and on `SESSION_CHANGED`. The server snapshot is `false`:
+ * cached HTML is the signed-out page. Shared by every client piece that
+ * learns about the member in the browser.
+ */
+export function useSessionHint(): boolean {
+  usePathname();
+  return useSyncExternalStore(
+    subscribeToSession,
+    () => hasSessionHint(document.cookie),
+    () => false,
+  );
+}
 
 /** One attempt, then one retry; `null` means both failed. */
 async function fetchMe(): Promise<Me | null> {
@@ -58,11 +79,7 @@ async function fetchMe(): Promise<Me | null> {
 export function useViewer() {
   const pathname = usePathname();
   const [tick, setTick] = useState(0);
-  const hint = useSyncExternalStore(
-    noSubscription,
-    () => hasSessionHint(document.cookie),
-    () => false,
-  );
+  const hint = useSessionHint();
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
@@ -94,7 +111,10 @@ export function useViewer() {
   }, [hint, me, pathname, tick]);
 
   // Re-render so the hint is read again; the effect above does the rest.
-  const refresh = useCallback(async () => setTick((value) => value + 1), []);
+  const refresh = useCallback(async () => {
+    setTick((value) => value + 1);
+    window.dispatchEvent(new Event(SESSION_CHANGED));
+  }, []);
 
   const status = !hint
     ? ('signed-out' as const)

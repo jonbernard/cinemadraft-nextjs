@@ -59,6 +59,18 @@ for (const [name, viewport] of [
       expect(await rscRequestsAfterLoading(page, `/films/${LA_LA_LAND}`)).toEqual([]);
     });
 
+    // The member's own watched mark and review load from `/api/films/…/mine`,
+    // and only a browser with a session asks.
+    test('a signed-out film page never asks for a member’s film data', async ({
+      page,
+    }) => {
+      test.skip(!process.env.TMDB_API_KEY, 'TMDB_API_KEY not configured');
+      const asked = (await requestsAfterLoading(page, `/films/${LA_LA_LAND}`)).filter(
+        (url) => new URL(url).pathname.startsWith('/api/films/'),
+      );
+      expect(asked).toEqual([]);
+    });
+
     test('a signed-out rulebook page fetches no other route', async ({ page }) => {
       expect(await rscRequestsAfterLoading(page, '/how-it-works')).toEqual([]);
     });

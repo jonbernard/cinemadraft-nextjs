@@ -169,6 +169,11 @@ export const PUBLIC_ROUTES = [
   // body: the shell calls it to learn who is signed in. It resolves the
   // session itself and answers `private, no-store`. See app/api/me/route.ts.
   '/api/me',
+  // 🔴 Public for the same reason: the film page is cached for everyone, and a
+  // signed-out visitor never asks. It resolves the session itself, answers
+  // signed-out for nobody, and is `private, no-store`. See
+  // app/api/films/[tmdbId]/mine/route.ts.
+  '/api/films/[tmdbId]/mine',
   // 🔴 League pages, deliberately (D44/D45). The source app never guarded
   // them, and the link people paste into a group chat has to open for whoever
   // taps it. Signing in only marks the viewer's own seat.

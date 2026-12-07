@@ -2,24 +2,18 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 
-import { deleteReview } from '@/actions/reviews/delete-review';
-import { saveReview } from '@/actions/reviews/save-review';
-import { setWatched } from '@/actions/watchlist/set-watched';
 import { FilmPointsPanel } from '@/components/awards/FilmPointsPanel';
 import { CreditsPanel } from '@/components/films/CreditsPanel';
 import { Fact, FilmFacts } from '@/components/films/FilmFacts';
+import { FilmReviewSlot, FilmWatchedSlot } from '@/components/films/FilmViewerSlots';
 import { PosterCarousel } from '@/components/films/PosterCarousel';
 import { RatingChip } from '@/components/films/RatingChip';
 import { TrailerReel } from '@/components/films/TrailerReel';
-import { WatchedToggle } from '@/components/films/WatchedToggle';
-import { YourReview } from '@/components/films/YourReview';
 import { CinemaFrame } from '@/components/ui/CinemaFrame';
 import { RemoteImage } from '@/components/ui/RemoteImage';
 import { SectionHead } from '@/components/ui/SectionHead';
-import { getCurrentUser } from '@/lib/auth';
 import { canonical, movieJsonLd } from '@/lib/seo';
-import { type FilmPage, isFilmWatched, loadFilmPage } from '@/lib/services/film';
-import { loadMyReview } from '@/lib/services/reviews';
+import { type FilmPage, loadFilmPage } from '@/lib/services/film';
 import { filmHref, parseFilmSegment } from '@/lib/utils/film-href';
 import { formatMoney, formatReleaseDate, formatRuntime } from '@/lib/utils/format';
 
@@ -46,6 +40,15 @@ import { formatMoney, formatReleaseDate, formatRuntime } from '@/lib/utils/forma
  * refuses anything that is not a slug part and an id before a TMDB request is
  * spent on it, so a crawler walking nonsense URLs cannot burn the rate limit.
  */
+
+/**
+ * 🔴 Rendered per request, and the same for everyone. Nothing here reads the
+ * session: the member's watched mark and review arrive in the browser
+ * (`FilmViewerSlots`), so the CDN can cache this page. The server HTML for a
+ * member and a stranger must stay byte-equal; `page.test.ts` and
+ * `e2e/films.spec.ts` pin it.
+ */
+export const dynamic = 'force-dynamic';
 
 /**
  * What a shared link unfurls to.
@@ -99,20 +102,6 @@ export default async function FilmPageRoute({ params }: PageProps<'/films/[film]
   const href = filmHref(film);
   if (href.slice('/films/'.length) !== segment) permanentRedirect(href);
 
-  // The session decides whether the watched badge renders at all — the source
-  // hid it for anonymous readers too. Resolved on the server because Clerk 7
-  // removed `<SignedIn>`, and because it avoids the badge flickering in.
-  //
-  // 🔴 `getCurrentUser()` rather than Clerk's `auth()`, which throws when
-  // `clerkMiddleware` is absent — and under `E2E_TEST_AUTH` it is (D82/D84).
-  // It is also the more honest question: the badge's action needs an account
-  // row, not merely an identity provider that has heard of the reader.
-  const user = await getCurrentUser();
-  const [watched, myReview] = await Promise.all([
-    isFilmWatched(id, user?.id ?? null),
-    loadMyReview(id, user?.id ?? null),
-  ]);
-
   return (
     <>
       {/* 🔴 schema.org `Movie`, which is what a search result needs to show this
@@ -132,7 +121,7 @@ export default async function FilmPageRoute({ params }: PageProps<'/films/[film]
         }}
       />
 
-      <FilmBanner film={film} isSignedIn={user != null} watched={watched} />
+      <FilmBanner film={film} />
 
       <div className="mx-auto grid max-w-6xl gap-8 px-4 md:grid-cols-2 md:px-8">
         <div className="flex flex-col gap-8">
@@ -169,15 +158,7 @@ export default async function FilmPageRoute({ params }: PageProps<'/films/[film]
             </FilmFacts>
           </section>
 
-          {user ? (
-            <YourReview
-              tmdbId={film.tmdbId}
-              title={film.title}
-              review={myReview}
-              onSave={saveReview}
-              onDelete={deleteReview}
-            />
-          ) : null}
+          <FilmReviewSlot tmdbId={film.tmdbId} title={film.title} />
 
           <CreditsPanel departments={film.crew} />
         </div>
@@ -212,15 +193,7 @@ export default async function FilmPageRoute({ params }: PageProps<'/films/[film]
  * The gradient to `bg-base` makes the bottom of the banner the app's own ground
  * regardless of what the still looks like, and the text sits there.
  */
-function FilmBanner({
-  film,
-  isSignedIn,
-  watched,
-}: {
-  film: FilmPage;
-  isSignedIn: boolean;
-  watched: boolean;
-}) {
+function FilmBanner({ film }: { film: FilmPage }) {
   return (
     <header className="relative mb-8">
       <CinemaFrame className="bg-bg-surface">
@@ -282,18 +255,7 @@ function FilmBanner({
           ) : null}
         </div>
 
-        {isSignedIn ? (
-          <WatchedToggle
-            tmdbId={film.tmdbId}
-            title={film.title}
-            watched={watched}
-            onChange={setWatched}
-            // One film, a whole header's worth of room, and the surface the
-            // owner complained about: the words go on the control itself. No
-            // tooltip beside them — two mechanisms saying the same thing.
-            hint="label"
-          />
-        ) : null}
+        <FilmWatchedSlot tmdbId={film.tmdbId} title={film.title} />
       </div>
     </header>
   );
