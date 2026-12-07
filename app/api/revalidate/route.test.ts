@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // behaviour under test, so it is recorded rather than performed.
 const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock('next/cache', () => ({ revalidatePath }));
+const invalidateByTag = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@vercel/functions', async (importActual) => ({
+  ...(await importActual<typeof import('@vercel/functions')>()),
+  invalidateByTag,
+}));
 
 import { cachedFromDb, clearCacheForTests } from '@/lib/external/cache';
 
@@ -18,6 +23,7 @@ function request(body: unknown): Request {
 
 beforeEach(() => {
   revalidatePath.mockClear();
+  invalidateByTag.mockClear();
   process.env.REVALIDATE_SECRET = 'correct-horse-battery-staple';
 });
 
@@ -54,6 +60,28 @@ describe('POST /api/revalidate', () => {
 
       await cachedFromDb('revalidate-probe', produce);
       expect(produce).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('purges the films CDN tag', async () => {
+    vi.stubEnv('VERCEL', '1');
+    try {
+      await POST(
+        request({ secret: 'correct-horse-battery-staple', abbreviation: 'dga' }),
+      );
+      expect(invalidateByTag).toHaveBeenCalledWith('films');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('purges nothing for a wrong secret', async () => {
+    vi.stubEnv('VERCEL', '1');
+    try {
+      await POST(request({ secret: 'wrong', abbreviation: 'dga' }));
+      expect(invalidateByTag).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }

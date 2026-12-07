@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cached, cachedFromDb, clearCacheForTests, decode, encode } from './cache';
+const invalidateByTag = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@vercel/functions', async (importActual) => ({
+  ...(await importActual<typeof import('@vercel/functions')>()),
+  invalidateByTag,
+}));
+
+import {
+  cached,
+  cachedFromDb,
+  clearCacheForTests,
+  decode,
+  encode,
+  purgePublicCaches,
+} from './cache';
 
 /**
  * The metered-writes regression.
@@ -96,6 +109,25 @@ describe('cachedFromDb', () => {
     await cachedFromDb('on', produce);
     await cachedFromDb('on', produce);
     expect(produce).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('purgePublicCaches', () => {
+  beforeEach(() => invalidateByTag.mockClear());
+
+  it('purges the films CDN tag on Vercel', async () => {
+    vi.stubEnv('VERCEL', '1');
+    await purgePublicCaches();
+    expect(invalidateByTag).toHaveBeenCalledTimes(1);
+    expect(invalidateByTag).toHaveBeenCalledWith('films');
+    vi.unstubAllEnvs();
+  });
+
+  it('does not touch the CDN off Vercel', async () => {
+    vi.stubEnv('VERCEL', '');
+    await purgePublicCaches();
+    expect(invalidateByTag).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });
 });

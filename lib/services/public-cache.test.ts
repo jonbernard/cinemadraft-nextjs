@@ -9,6 +9,13 @@ import {
   vi,
 } from 'vitest';
 
+// Real `getCache` stays; only the CDN purge is recorded.
+const invalidateByTag = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@vercel/functions', async (importActual) => ({
+  ...(await importActual<typeof import('@vercel/functions')>()),
+  invalidateByTag,
+}));
+
 import { db } from '@/lib/db';
 import { clearCacheForTests } from '@/lib/external/cache';
 import { countQueries } from '@/test/query-count';
@@ -52,6 +59,7 @@ async function signedOutHome() {
 }
 
 beforeEach(() => {
+  invalidateByTag.mockClear();
   vi.stubEnv('VERCEL', '1');
   clearCacheForTests();
 });
@@ -76,6 +84,7 @@ describe('the public-read cache', () => {
 
     const after = await countQueries(signedOutHome);
     expect(after.queries).toBeGreaterThan(0);
+    expect(invalidateByTag).toHaveBeenCalledWith('films');
   });
 
   it('reads fresh after a raw write through db', async () => {
@@ -84,11 +93,13 @@ describe('the public-read cache', () => {
 
     const after = await countQueries(signedOutHome);
     expect(after.queries).toBeGreaterThan(0);
+    expect(invalidateByTag).toHaveBeenCalledWith('films');
   });
 
   it('does not purge on a read', async () => {
     await signedOutHome();
     await db.event.findMany({ where: { id: -1 } });
+    expect(invalidateByTag).not.toHaveBeenCalled();
 
     const after = await countQueries(signedOutHome);
     expect(after.queries).toBe(0);

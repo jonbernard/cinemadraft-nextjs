@@ -67,3 +67,18 @@ describe('images.remotePatterns', () => {
     ).toBe(false);
   });
 });
+
+describe('headers', () => {
+  // The CDN caches film pages for a day; `purgePublicCaches` purges the tag.
+  it('caches /films/* on the CDN, tagged for the purge', async () => {
+    const rules = await nextConfig.headers?.();
+    const films = rules?.find((r) => r.source === '/films/:path*');
+    expect(films?.headers).toEqual([
+      {
+        key: 'Vercel-CDN-Cache-Control',
+        value: 'max-age=86400, stale-while-revalidate=86400',
+      },
+      { key: 'Vercel-Cache-Tag', value: 'films' },
+    ]);
+  });
+});

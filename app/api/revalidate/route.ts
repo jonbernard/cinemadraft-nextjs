@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 
 import { revalidateEnv } from '@/lib/env';
-import { DB_TAG, expireCached } from '@/lib/external/cache';
+import { purgePublicCaches } from '@/lib/external/cache';
 
 /**
  * Clear the render cache for an award show, from outside the app.
@@ -63,8 +63,8 @@ export async function POST(request: Request): Promise<Response> {
   revalidatePath('/');
   // 🔴 The script writes through a Prisma client of its own, so `lib/db.ts`'s
   // purge never saw those writes. This is the only thing that tells the
-  // public-read cache that scores moved.
-  await expireCached(DB_TAG);
+  // public-read cache and the CDN's film pages that scores moved.
+  await purgePublicCaches();
 
   return Response.json({ revalidated: paths });
 }

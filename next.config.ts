@@ -79,6 +79,26 @@ const nextConfig: NextConfig = {
    * resolves without auth ever seeing it and without a function invocation.
    * That is also why `/rules-and-scoring` no longer needs an `isPublic` entry.
    */
+  /**
+   * Film pages render the same HTML for everyone, so Vercel's CDN holds them
+   * for a day. `Vercel-CDN-Cache-Control` is read by the CDN only and stripped
+   * before the browser, so browsers still revalidate. Every database write
+   * purges the `films` tag (`purgePublicCaches`).
+   */
+  async headers() {
+    return [
+      {
+        source: '/films/:path*',
+        headers: [
+          {
+            key: 'Vercel-CDN-Cache-Control',
+            value: 'max-age=86400, stale-while-revalidate=86400',
+          },
+          { key: 'Vercel-Cache-Tag', value: 'films' },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       { source: '/rules-and-scoring', destination: '/how-it-works', permanent: true },

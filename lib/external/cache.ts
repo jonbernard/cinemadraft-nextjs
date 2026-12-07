@@ -1,4 +1,4 @@
-import { getCache } from '@vercel/functions';
+import { getCache, invalidateByTag } from '@vercel/functions';
 
 /**
  * A read-through cache for third-party responses and for public reads of our
@@ -174,6 +174,27 @@ const DB_TTL_SECONDS = 3600;
  */
 export function dbCacheEnabled(): boolean {
   return process.env.VERCEL === '1';
+}
+
+/**
+ * The CDN tag `next.config.ts` puts on `/films/*`. Film pages are cached on
+ * Vercel's CDN for a day and every write purges them.
+ */
+export const FILMS_TAG = 'films';
+
+/**
+ * Everything a write must purge: the public-read cache, and on Vercel the
+ * CDN's copy of every film page. Never throws — a failed CDN purge leaves
+ * pages that still expire on their TTL, which is not worth failing a write for.
+ */
+export async function purgePublicCaches(): Promise<void> {
+  await expireCached(DB_TAG);
+  if (!dbCacheEnabled()) return;
+  try {
+    await invalidateByTag(FILMS_TAG);
+  } catch {
+    // Backstop: the CDN entry expires on its own max-age.
+  }
 }
 
 /**
